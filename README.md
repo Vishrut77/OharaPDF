@@ -1,4 +1,8 @@
-# OharaPDF
+<p align="center">
+  <img src="oharapdf_icon.png" alt="OharaPDF Icon" width="96" />
+</p>
+
+<h1 align="center">OharaPDF</h1>
 
 A fast, minimal, ultra-low-memory document reader for Windows written in Rust — built to rival SumatraPDF in speed and memory usage while adding modern PDF annotations, tabs, e-books, comics, and image formats.
 
@@ -31,6 +35,19 @@ A fast, minimal, ultra-low-memory document reader for Windows written in Rust �
   - **Standard Images:** `.png`, `.jpg`, `.jpeg`, `.jfif`, `.gif`, `.bmp`, `.webp`, `.tif`, `.tiff`, `.ico`
   - **Text & Markdown:** `.txt`, `.log`, `.nfo`, `.md`, `.markdown`
 - **Custom per-extension icons:** Embedded icons for `.pdf`, `.epub`, `.mobi`, `.cbz`, `.xps`, `.jxl`, and `.heic` (editable `.txt` and `.md` keep their normal Windows icons).
+
+<p align="center">
+  <img src="oharapdf_icon.png" alt="PDF" width="40" /> &nbsp;&nbsp;
+  <img src="icons/epub.png" alt="EPUB" width="40" /> &nbsp;&nbsp;
+  <img src="icons/mobi.png" alt="MOBI" width="40" /> &nbsp;&nbsp;
+  <img src="icons/cbz.png" alt="CBZ" width="40" /> &nbsp;&nbsp;
+  <img src="icons/xps.png" alt="XPS" width="40" /> &nbsp;&nbsp;
+  <img src="icons/jxl.png" alt="JXL" width="40" /> &nbsp;&nbsp;
+  <img src="icons/heic.png" alt="HEIC" width="40" />
+</p>
+<p align="center">
+  <code>.pdf</code> &nbsp;&nbsp; <code>.epub</code> &nbsp;&nbsp; <code>.mobi</code> &nbsp;&nbsp; <code>.cbz</code> &nbsp;&nbsp; <code>.xps</code> &nbsp;&nbsp; <code>.jxl</code> &nbsp;&nbsp; <code>.heic</code>
+</p>
 - **Navigation & Reading:** Continuous scroll, Single page, Book view, Rotation, Thumbnail Page grid, Split view (side by side), Bookmarks & Favourites sidebar, Find in document (`Ctrl+F`), and Web Search (`Ctrl+Shift+B`).
 - **Editable shortcuts:** Every key binding can be customized via `≡ Menu → Keyboard shortcuts...`.
 
