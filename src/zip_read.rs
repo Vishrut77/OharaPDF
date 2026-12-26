@@ -72,8 +72,7 @@ impl ZipArchive {
         Self::from_backing(Arc::new(backing))
     }
 
-    /// Open a ZIP archive directly from raw bytes (used by tests and EPUB generation checks).
-    #[cfg(test)]
+    /// Open a ZIP archive directly from raw bytes (used by tests and in-memory EPUB/MOBI loading).
     pub fn from_bytes(bytes: Vec<u8>) -> Result<Self, String> {
         Self::from_backing(Arc::new(ZipBacking::Owned(bytes)))
     }

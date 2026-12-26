@@ -237,6 +237,10 @@ impl TabList {
             self.active = index;
             return Ok(());
         }
+        if self.tabs[index].document.is_some() {
+            self.active = index;
+            return Ok(());
+        }
         let saved_settings = self.tabs[index].text_settings;
         let doc = crate::crash::guard_call(|| (self.open_fn)(&self.tabs[index].path, saved_settings))
             .map_err(|p| format!("Unexpected error opening document: {p}"))??;
@@ -304,8 +308,10 @@ impl TabList {
             }
             tab.selection = None;
             tab.selected_annot = None;
-            tab.document = None;
-            tab.bookmarks.clear();
+            if !tab.is_epub && tab.text_settings.is_none() {
+                tab.document = None;
+                tab.bookmarks.clear();
+            }
             tab.bookmarks.shrink_to_fit();
             tab.has_file_favourite = false;
         }

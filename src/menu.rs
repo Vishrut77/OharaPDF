@@ -1574,6 +1574,7 @@ mod tests {
             wrap_lines: true,
             serif_font: false,
             text_size_pt: 10,
+            reading_mode: crate::lastpos::ReadingMode::Normal,
             recent_files: Vec::new(),
         }
     }

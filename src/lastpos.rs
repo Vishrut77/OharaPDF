@@ -463,6 +463,7 @@ mod tests {
                 search_engine: SearchEngine::DuckDuckGo,
                 custom_search_url: "https://example.com/?q={query}".to_string(),
                 reading_mode: ReadingMode::Dark,
+                asked_default_reader: false,
             };
             let formatted = format_prefs(&p);
             let parsed = parse_prefs(&formatted);

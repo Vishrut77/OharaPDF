@@ -73,7 +73,9 @@ pub struct HeicDocument {
 
 impl HeicDocument {
     pub fn open(path: &Path) -> Result<Self, String> {
-        let c_path = CString::new(path.to_string_lossy().as_bytes())
+        let lossy = path.to_string_lossy();
+        let clean = lossy.strip_prefix(r"\\?\").unwrap_or(&lossy);
+        let c_path = CString::new(clean.as_bytes())
             .map_err(|_| "Invalid HEIC path.".to_string())?;
         unsafe {
             let ctx = heif_context_alloc();
@@ -167,7 +169,7 @@ impl Document for HeicDocument {
         let ry = y.min(full_h);
         let rw = width.min(full_w.saturating_sub(rx)).max(1);
         let rh = height.min(full_h.saturating_sub(ry)).max(1);
-        let mut out = vec![255u8; (rw as usize) * (rh as usize) * 3];
+        let mut out = vec![255u8; (rw as usize) * (rh as usize) * 4];
 
         for dy in 0..rh {
             let fy = ry + dy;
@@ -182,8 +184,9 @@ impl Document for HeicDocument {
                 let sx = sx.min(sw - 1);
                 let sy = sy.min(sh - 1);
                 let si = (sy as usize * sw as usize + sx as usize) * 3;
-                let di = (dy as usize * rw as usize + dx as usize) * 3;
+                let di = (dy as usize * rw as usize + dx as usize) * 4;
                 out[di..di + 3].copy_from_slice(&self.rgb[si..si + 3]);
+                out[di + 3] = 255;
             }
         }
         Ok(Bitmap { width: rw, height: rh, pixels: out })

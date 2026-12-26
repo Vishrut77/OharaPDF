@@ -48,7 +48,7 @@ impl XpsDocument {
             let (width_px, height_px) = archive
                 .read_entry(&entry)
                 .ok()
-                .and_then(|b| parse_page_size(&String::from_utf8_lossy(&b)))
+                .and_then(|b| parse_page_size(&decode_xml_bytes(&b)))
                 .unwrap_or((816.0, 1056.0));
             pages.push(XpsPageMeta {
                 entry,
@@ -77,8 +77,9 @@ impl XpsDocument {
         let mut rgb = vec![255u8; (w as usize) * (h as usize) * 3];
 
         if let Ok(bytes) = self.archive.read_entry(&meta.entry) {
-            let xml = String::from_utf8_lossy(&bytes);
+            let xml = decode_xml_bytes(&bytes);
             self.draw_paths(&xml, &mut rgb, w, h);
+            draw_glyphs(&xml, &mut rgb, w, h);
         }
 
         if let Ok(mut guard) = self.cache.lock() {
@@ -88,6 +89,7 @@ impl XpsDocument {
     }
 
     fn draw_paths(&self, xml: &str, rgb: &mut [u8], w: u32, h: u32) {
+        let (sx, sy, tx, ty) = parse_canvas_transform(xml);
         let mut rest = xml;
         while let Some(pos) = rest.find("<Path") {
             let after = &rest[pos + 5..];
@@ -115,6 +117,7 @@ impl XpsDocument {
 
             let data = extract_attr(attrs, "Data").unwrap_or("");
             let Some((x0, y0, x1, y1)) = parse_path_bbox(data) else { continue };
+            let (x0, y0, x1, y1) = (x0 * sx + tx, y0 * sy + ty, x1 * sx + tx, y1 * sy + ty);
 
             if let Some(fill) = extract_attr(attrs, "Fill").and_then(parse_xps_color) {
                 fill_rect_blend(rgb, w, h, x0, y0, x1, y1, fill);
@@ -211,7 +214,7 @@ impl Document for XpsDocument {
         let ry = y.min(full_h);
         let rw = width.min(full_w.saturating_sub(rx)).max(1);
         let rh = height.min(full_h.saturating_sub(ry)).max(1);
-        let mut out = vec![255u8; (rw as usize) * (rh as usize) * 3];
+        let mut out = vec![255u8; (rw as usize) * (rh as usize) * 4];
 
         for dy in 0..rh {
             let fy = ry + dy;
@@ -226,8 +229,9 @@ impl Document for XpsDocument {
                 let sx = sx.min(sw - 1);
                 let sy = sy.min(sh - 1);
                 let si = (sy as usize * sw as usize + sx as usize) * 3;
-                let di = (dy as usize * rw as usize + dx as usize) * 3;
+                let di = (dy as usize * rw as usize + dx as usize) * 4;
                 out[di..di + 3].copy_from_slice(&src[si..si + 3]);
+                out[di + 3] = 255;
             }
         }
         Ok(Bitmap { width: rw, height: rh, pixels: out })
@@ -240,6 +244,148 @@ impl Document for XpsDocument {
     fn supports_annotations(&self) -> bool {
         false
     }
+}
+
+/// Decode XPS XML bytes handling UTF-16LE/BE BOMs and UTF-8.
+fn decode_xml_bytes(bytes: &[u8]) -> String {
+    if bytes.starts_with(&[0xFF, 0xFE]) {
+        let units: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_le_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else if bytes.starts_with(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = bytes[2..]
+            .chunks_exact(2)
+            .map(|c| u16::from_be_bytes([c[0], c[1]]))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    }
+}
+
+/// Extract the first `<Canvas.RenderTransform><MatrixTransform Matrix="a,b,c,d,e,f"/>` scale/translate.
+fn parse_canvas_transform(xml: &str) -> (f32, f32, f32, f32) {
+    if let Some(pos) = xml.find("<MatrixTransform") {
+        if let Some(gt) = xml[pos..].find('>') {
+            if let Some(m) = extract_attr(&xml[pos..pos + gt], "Matrix") {
+                let vals: Vec<f32> = m
+                    .split(',')
+                    .filter_map(|s| s.trim().parse::<f32>().ok())
+                    .collect();
+                if vals.len() >= 6 && vals[0] > 0.0 && vals[3] > 0.0 {
+                    return (vals[0], vals[3], vals[4], vals[5]);
+                }
+            }
+        }
+    }
+    (1.0, 1.0, 0.0, 0.0)
+}
+
+/// Render XPS `<Glyphs>` text runs onto the page RGB buffer using `TextRenderer`.
+fn draw_glyphs(xml: &str, rgb: &mut [u8], w: u32, h: u32) {
+    let Ok(mut tr) = crate::text::TextRenderer::load() else {
+        return;
+    };
+    let (sx, sy, tx, ty) = parse_canvas_transform(xml);
+    let mut canvas = vec![0u32; (w as usize) * (h as usize)];
+    for (i, dst) in canvas.iter_mut().enumerate() {
+        let si = i * 3;
+        *dst = ((rgb[si] as u32) << 16) | ((rgb[si + 1] as u32) << 8) | (rgb[si + 2] as u32);
+    }
+
+    let mut drew_any = false;
+    let mut rest = xml;
+    while let Some(pos) = rest.find("<Glyphs") {
+        let after = &rest[pos + 7..];
+        if let Some(first) = after.chars().next() {
+            if !first.is_whitespace() && first != '>' && first != '/' {
+                rest = after;
+                continue;
+            }
+        }
+        let Some(gt) = after.find('>') else { break };
+        let attrs = &after[..gt];
+        rest = &after[gt + 1..];
+
+        let Some(raw_text) = extract_attr(attrs, "UnicodeString") else { continue };
+        let text = unescape_xml(raw_text);
+        if text.is_empty() {
+            continue;
+        }
+        let ox = extract_attr(attrs, "OriginX").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) * sx + tx;
+        let oy = extract_attr(attrs, "OriginY").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) * sy + ty;
+        let em = (extract_attr(attrs, "FontRenderingEmSize")
+            .and_then(|v| v.parse::<f32>().ok())
+            .unwrap_or(14.0) * sy)
+            .clamp(4.0, 200.0);
+        let col = extract_attr(attrs, "Fill")
+            .and_then(parse_xps_color)
+            .map_or(0x0000_0000, |[r, g, b, _]| ((r as u32) << 16) | ((g as u32) << 8) | (b as u32));
+        let bold = extract_attr(attrs, "StyleSimulations")
+            .is_some_and(|s| s.contains("Bold"));
+
+        let x = ox.round() as i32;
+        let y = (oy - em * 0.92).round() as i32;
+        let tw = (w as i32 - x).max(1) as u32;
+        let th = (em * 1.4).ceil().max(8.0) as u32;
+        tr.draw_text_in_rect(&mut canvas, w, h, x, y, tw, th, &text, em, col, false, bold);
+        drew_any = true;
+    }
+
+    if drew_any {
+        for (i, &px) in canvas.iter().enumerate() {
+            let di = i * 3;
+            rgb[di] = ((px >> 16) & 0xFF) as u8;
+            rgb[di + 1] = ((px >> 8) & 0xFF) as u8;
+            rgb[di + 2] = (px & 0xFF) as u8;
+        }
+    }
+}
+
+fn unescape_xml(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(pos) = rest.find('&') {
+        out.push_str(&rest[..pos]);
+        let after = &rest[pos + 1..];
+        if let Some(semi) = after.find(';') {
+            let ent = &after[..semi];
+            match ent {
+                "amp" => out.push('&'),
+                "lt" => out.push('<'),
+                "gt" => out.push('>'),
+                "quot" => out.push('"'),
+                "apos" => out.push('\''),
+                e if e.starts_with("#x") || e.starts_with("#X") => {
+                    if let Ok(code) = u32::from_str_radix(&e[2..], 16) {
+                        if let Some(c) = char::from_u32(code) {
+                            out.push(c);
+                        }
+                    }
+                }
+                e if e.starts_with('#') => {
+                    if let Ok(code) = e[1..].parse::<u32>() {
+                        if let Some(c) = char::from_u32(code) {
+                            out.push(c);
+                        }
+                    }
+                }
+                _ => {
+                    out.push('&');
+                    out.push_str(ent);
+                    out.push(';');
+                }
+            }
+            rest = &after[semi + 1..];
+        } else {
+            out.push('&');
+            rest = after;
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 fn parse_page_size(xml: &str) -> Option<(f32, f32)> {

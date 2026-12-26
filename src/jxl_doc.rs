@@ -107,7 +107,7 @@ impl Document for JxlDocument {
         let ry = y.min(full_h);
         let rw = width.min(full_w.saturating_sub(rx)).max(1);
         let rh = height.min(full_h.saturating_sub(ry)).max(1);
-        let mut out = vec![255u8; (rw as usize) * (rh as usize) * 3];
+        let mut out = vec![255u8; (rw as usize) * (rh as usize) * 4];
 
         for dy in 0..rh {
             let fy = ry + dy;
@@ -122,8 +122,9 @@ impl Document for JxlDocument {
                 let sx = sx.min(sw - 1);
                 let sy = sy.min(sh - 1);
                 let si = (sy as usize * sw as usize + sx as usize) * 3;
-                let di = (dy as usize * rw as usize + dx as usize) * 3;
+                let di = (dy as usize * rw as usize + dx as usize) * 4;
                 out[di..di + 3].copy_from_slice(&self.rgb[si..si + 3]);
+                out[di + 3] = 255;
             }
         }
         Ok(Bitmap { width: rw, height: rh, pixels: out })

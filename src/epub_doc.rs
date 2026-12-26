@@ -128,7 +128,6 @@ impl EpubDocument {
         build_epub_doc(zip, pkg, settings, MAX_CHAPTER_CACHE, cancel, on_progress)
     }
 
-    #[cfg(test)]
     pub(crate) fn open_bytes(bytes: Vec<u8>, settings: TextViewSettings) -> Result<Self, String> {
         let zip = Arc::new(ZipArchive::from_bytes(bytes)?);
         let pkg = epub::load_epub_package(&zip)?;

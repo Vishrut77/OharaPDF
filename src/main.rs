@@ -145,6 +145,7 @@ enum AppEvent {
 enum LoadedFlowDoc {
     Flow(FlowDocument),
     Epub(EpubDocument),
+    Boxed(Box<dyn Document + Send>),
 }
 
 impl LoadedFlowDoc {
@@ -152,6 +153,7 @@ impl LoadedFlowDoc {
         match self {
             Self::Flow(d) => Box::new(d),
             Self::Epub(d) => Box::new(d),
+            Self::Boxed(d) => d,
         }
     }
 }
@@ -337,6 +339,7 @@ struct ViewerApp {
     active_print: Option<ActivePrintJob>,
     active_extract: Option<ActiveExtractJob>,
     active_flow_open: Option<ActiveFlowOpen>,
+    pending_open_paths: std::collections::VecDeque<PathBuf>,
     recovery_ticker: recovery::RecoveryTicker,
     next_print_id: u64,
     prefs: lastpos::Prefs,
@@ -460,6 +463,7 @@ impl ViewerApp {
             active_print: None,
             active_extract: None,
             active_flow_open: None,
+            pending_open_paths: std::collections::VecDeque::new(),
             recovery_ticker,
             next_print_id: 1,
             default_reader_modal_open: !prefs.asked_default_reader,
@@ -1280,6 +1284,12 @@ impl ViewerApp {
             None
         };
         if should_open_text_async(path) {
+            if self.active_flow_open.is_some() {
+                if !self.pending_open_paths.iter().any(|p| bookmarks::paths_equal(p, &norm)) {
+                    self.pending_open_paths.push_back(path.to_path_buf());
+                }
+                return;
+            }
             self.begin_async_flow_open(path.to_path_buf(), saved_settings, restore_pos);
             return;
         }
@@ -1319,6 +1329,11 @@ impl ViewerApp {
                 }
             };
             let res = crash::guard_call(|| match text_file::read_file_head(&path) {
+                _ if mobi_doc::is_mobi_path(&path) => mobi_doc::open_mobi(
+                    &path,
+                    saved_settings.unwrap_or_else(TextViewSettings::epub_default),
+                )
+                .map(LoadedFlowDoc::Boxed),
                 Ok((head, _)) if zip_read::is_epub_file(&head, &path) => EpubDocument::open_with_progress(
                     &path,
                     saved_settings.unwrap_or_else(TextViewSettings::epub_default),
@@ -1457,6 +1472,9 @@ impl ViewerApp {
                     self.record_recent_open(&path);
                 }
                 self.finish_tab_action(res);
+                if let Some(next) = self.pending_open_paths.pop_front() {
+                    self.open_path_opts(&next, true, true);
+                }
             }
         }
     }
@@ -7993,8 +8011,12 @@ fn blit_one_region(dst: &mut [u32], win_w: u32, win_h: u32, reg_x: i32, reg_y: i
         let src_y = (dst_y as i32 - reg_y) as usize;
         let src_start = (src_y * reg.width as usize + src_x0) * 3;
         let dst_start = dst_y as usize * win_w as usize + dst_x0 as usize;
-        let src_row = &reg.rgb[src_start..src_start + copy_w * 3];
-        let dst_row = &mut dst[dst_start..dst_start + copy_w];
+        let Some(src_row) = reg.rgb.get(src_start..src_start + copy_w * 3) else {
+            break;
+        };
+        let Some(dst_row) = dst.get_mut(dst_start..dst_start + copy_w) else {
+            break;
+        };
         for (d, px) in dst_row.iter_mut().zip(src_row.chunks_exact(3)) {
             *d = ((px[0] as u32) << 16) | ((px[1] as u32) << 8) | (px[2] as u32);
         }
@@ -8225,7 +8247,7 @@ fn should_open_text_async(path: &Path) -> bool {
     if text_file::has_pdf_header(&head) || image_doc::detect_image_format(&head, None).is_some() {
         return false;
     }
-    if zip_read::is_epub_file(&head, path) {
+    if zip_read::is_epub_file(&head, path) || mobi_doc::is_mobi_path(path) {
         return true;
     }
     if len > text_file::MAX_TEXT_FILE_BYTES {
@@ -8251,7 +8273,7 @@ fn open_viewer_doc(path: &Path, saved_settings: Option<TextViewSettings>) -> Res
     }
     if mobi_doc::is_mobi_path(path) {
         let settings = saved_settings.unwrap_or_else(TextViewSettings::epub_default);
-        return Ok(Box::new(mobi_doc::open_mobi(path, settings)?));
+        return mobi_doc::open_mobi(path, settings).map(|d| d as Box<dyn Document>);
     }
     if jxl_doc::has_jxl_header(&head) || jxl_doc::is_jxl_path(path) {
         return Ok(Box::new(jxl_doc::JxlDocument::open(path)?));

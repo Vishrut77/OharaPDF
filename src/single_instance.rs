@@ -352,9 +352,10 @@ pub fn is_supported_external_path(path: &Path) -> bool {
     ) {
         return false;
     }
-    if ext == "pdf"
-        || ext == "epub"
-        || markdown::is_markdown_path(path)
+    if matches!(
+        ext.as_str(),
+        "pdf" | "epub" | "mobi" | "prc" | "azw" | "cbz" | "xps" | "oxps" | "jxl" | "heic" | "heif"
+    ) || markdown::is_markdown_path(path)
         || text_file::is_text_path(path)
         || image_doc::is_picture_path(path)
     {
