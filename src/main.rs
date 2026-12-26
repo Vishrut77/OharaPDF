@@ -340,6 +340,10 @@ struct ViewerApp {
     recovery_ticker: recovery::RecoveryTicker,
     next_print_id: u64,
     prefs: lastpos::Prefs,
+    default_reader_modal_open: bool,
+    default_reader_hover: Option<bool>,
+    error_modal: Option<String>,
+    error_modal_hover: bool,
     recent_cache: Vec<PathBuf>,
     empty_recent_hover: Option<usize>,
     toolbar_hover: Option<ToolbarHit>,
@@ -458,6 +462,10 @@ impl ViewerApp {
             active_flow_open: None,
             recovery_ticker,
             next_print_id: 1,
+            default_reader_modal_open: !prefs.asked_default_reader,
+            default_reader_hover: None,
+            error_modal: None,
+            error_modal_hover: false,
             prefs,
             recent_cache,
             empty_recent_hover: None,
@@ -1840,7 +1848,7 @@ impl ViewerApp {
         }
 
         let Some(tmp_guard) = create_temp_guard(&dest_path) else {
-            menu::show_error_dialog(&window, "Could not prepare temporary file path.");
+            self.show_error_modal("Could not prepare temporary file path.");
             return false;
         };
         self.forms.sync_active_text();
@@ -1863,7 +1871,7 @@ impl ViewerApp {
         let annotated_pages = match save_res {
             Ok(pages) => pages,
             Err(err) => {
-                menu::show_error_dialog(&window, &err);
+                self.show_error_modal(&err);
                 return false;
             }
         };
@@ -1922,7 +1930,7 @@ impl ViewerApp {
         let new_doc = match open_hayro_doc(dest_path) {
             Ok(d) => d,
             Err(err) => {
-                menu::show_error_dialog(window, &format!("Saved, but reload failed: {err}"));
+                self.show_error_modal(&format!("Saved, but reload failed: {err}"));
                 return false;
             }
         };
@@ -1966,7 +1974,7 @@ impl ViewerApp {
             }
             Ok(Err(err)) | Err(err) => {
                 if let Some(w) = &self.window {
-                    menu::show_error_dialog(w, &format!("Could not reload file:\n{err}"));
+                    self.show_error_modal(&format!("Could not reload file:\n{err}"));
                 }
                 self.fail_active_tab(err);
             }
@@ -2025,7 +2033,7 @@ impl ViewerApp {
             self.save_active_tab(true)
         } else {
             if save_as {
-                menu::show_error_dialog(window, msg);
+                self.show_error_modal(msg);
             }
             false
         }
@@ -2343,7 +2351,7 @@ impl ViewerApp {
         let Some(tab) = self.tabs.active_tab() else { return };
         if let Some(data) = tab.document.as_deref().and_then(|d| d.pdf_data()) {
             if let Err(err) = pdf_extract::check_not_encrypted(data.as_ref()) {
-                menu::show_error_dialog(&window, &err);
+                self.show_error_modal(&err);
                 return;
             }
         }
@@ -3211,12 +3219,12 @@ impl ViewerApp {
             Ok(Some(job)) => job,
             Ok(None) => return,
             Err(err) => {
-                menu::show_error_dialog(&window, &err);
+                self.show_error_modal(&err);
                 return;
             }
         };
         let Some(snapshot) = self.build_print_snapshot() else {
-            menu::show_error_dialog(&window, "Could not prepare document for printing.");
+            self.show_error_modal("Could not prepare document for printing.");
             return;
         };
         let job_id = snapshot.job_id;
@@ -3285,7 +3293,7 @@ impl ViewerApp {
                     self.update_title();
                 }
                 if let (Some(err), Some(window)) = (error, self.window.as_ref()) {
-                    menu::show_error_dialog(window, &err);
+                    self.show_error_modal(&err);
                 }
             }
         }
@@ -3300,21 +3308,21 @@ impl ViewerApp {
             let d = t.document.as_deref()?.pdf_data()?;
             Some((t.path.clone(), d))
         }) else {
-            menu::show_error_dialog(&window, "Could not prepare document for extraction.");
+            self.show_error_modal("Could not prepare document for extraction.");
             return;
         };
         if let Err(err) = pdf_extract::check_not_encrypted(data.as_ref()) {
-            menu::show_error_dialog(&window, &err);
+            self.show_error_modal(&err);
             return;
         }
         let suggested = pdf_extract::default_extract_path(&src_path, range_text);
         let Some(dest_path) = menu::save_pdf_dialog(&window, &suggested) else { return };
         if let Some(msg) = check_readonly_target(&dest_path) {
-            menu::show_error_dialog(&window, &msg);
+            self.show_error_modal(&msg);
             return;
         }
         let Some(mut tmp_guard) = create_temp_guard(&dest_path) else {
-            menu::show_error_dialog(&window, "Could not prepare temporary file path.");
+            self.show_error_modal("Could not prepare temporary file path.");
             return;
         };
         let tmp_path = tmp_guard.0.clone();
@@ -3366,7 +3374,7 @@ impl ViewerApp {
                 if let Some(err) = error {
                     let _ = fs::remove_file(&tmp_path);
                     if let Some(window) = &self.window {
-                        menu::show_error_dialog(window, &err);
+                        self.show_error_modal(&err);
                     }
                     return;
                 }
@@ -3397,7 +3405,7 @@ impl ViewerApp {
                         }
                     }
                     if let Some(window) = &self.window {
-                        menu::show_error_dialog(window, &err);
+                        self.show_error_modal(&err);
                     }
                     return;
                 }
@@ -3856,6 +3864,38 @@ impl ViewerApp {
                     }
                 }
             }
+        }
+
+        if self.error_modal.is_some() {
+            if button == MouseButton::Left {
+                let (_, ok_r) = error_modal_geom(size.width, size.height, scale);
+                if ok_r.contains(cx, cy) {
+                    self.error_modal = None;
+                    self.error_modal_hover = false;
+                    self.request_redraw();
+                }
+            }
+            return;
+        }
+        if self.default_reader_modal_open {
+            if button == MouseButton::Left {
+                let (_, yes_r, no_r) = default_reader_modal_geom(size.width, size.height, scale);
+                if yes_r.contains(cx, cy) {
+                    self.default_reader_modal_open = false;
+                    self.default_reader_hover = None;
+                    self.prefs.asked_default_reader = true;
+                    let _ = lastpos::save_prefs(&self.prefs);
+                    menu::open_default_apps_settings(self.window.as_deref());
+                    self.request_redraw();
+                } else if no_r.contains(cx, cy) {
+                    self.default_reader_modal_open = false;
+                    self.default_reader_hover = None;
+                    self.prefs.asked_default_reader = true;
+                    let _ = lastpos::save_prefs(&self.prefs);
+                    self.request_redraw();
+                }
+            }
+            return;
         }
 
         if self.handle_tool_panel_press(button, cx, cy, tab_h, size.width, size.height, scale) {
@@ -4329,6 +4369,40 @@ impl ViewerApp {
                 }
             }
         }
+        if self.error_modal.is_some() {
+            if let Some(w) = &self.window {
+                let size = w.inner_size();
+                let scale = effective_scale(w);
+                let (_, ok_r) = error_modal_geom(size.width, size.height, scale);
+                let next = ok_r.contains(x, y);
+                if next != self.error_modal_hover {
+                    self.error_modal_hover = next;
+                    w.request_redraw();
+                }
+            }
+            self.set_cursor_icon(CursorIcon::Default);
+            return;
+        }
+        if self.default_reader_modal_open {
+            if let Some(w) = &self.window {
+                let size = w.inner_size();
+                let scale = effective_scale(w);
+                let (_, yes_r, no_r) = default_reader_modal_geom(size.width, size.height, scale);
+                let next = if yes_r.contains(x, y) {
+                    Some(true)
+                } else if no_r.contains(x, y) {
+                    Some(false)
+                } else {
+                    None
+                };
+                if next != self.default_reader_hover {
+                    self.default_reader_hover = next;
+                    w.request_redraw();
+                }
+            }
+            self.set_cursor_icon(CursorIcon::Default);
+            return;
+        }
         if let Some(sp) = &mut self.settings_panel {
             let tip_changed = self.tooltip.take().is_some();
             let mut over_text = false;
@@ -4404,7 +4478,10 @@ impl ViewerApp {
                         .and_then(|(r, idx)| {
                             self.recent_cache
                                 .get(idx)
-                                .map(|p| TooltipTarget::text(r, p.to_string_lossy().to_string()))
+                                .map(|p| {
+                                    let s = p.to_string_lossy();
+                                    TooltipTarget::text(r, s.strip_prefix(r"\\?\").unwrap_or(&s).to_string())
+                                })
                         })
                 })
                 .or_else(|| {
@@ -4695,7 +4772,8 @@ impl ViewerApp {
         }
         if self.tabs.is_empty() && self.active_flow_open.is_none() {
             if let Some((rect, path)) = self.empty_recent_card_info_at(x, y) {
-                return Some(TooltipTarget::text(rect, path.to_string_lossy().to_string()));
+                let s = path.to_string_lossy();
+                return Some(TooltipTarget::text(rect, s.strip_prefix(r"\\?\").unwrap_or(&s).to_string()));
             }
         }
         if let Some(sl) = self.sidebar_layout(&w) {
@@ -5635,11 +5713,10 @@ impl ViewerApp {
                 if let Some(path) = manual_path {
                     if path.exists() {
                         self.open_path_opts(&path, false, false);
-                    } else if let Some(win) = &self.window {
-                        menu::show_error_dialog(
-                            win,
-                            "OharaPDF-User-Guide.pdf was not found next to OharaPDF.exe.",
-                        );
+                    } else {
+                        self.error_modal = Some("OharaPDF-User-Guide.pdf was not found next to OharaPDF.exe.".to_string());
+                        self.error_modal_hover = false;
+                        self.request_redraw();
                     }
                 }
             }
@@ -6805,7 +6882,7 @@ impl ViewerApp {
                             .is_some()
                 }));
         let draw_tip = (!self.popup_menu.is_open() || show_menu_tip) && self.shortcuts_panel.is_none() && self.settings_panel.is_none() && self.extract_panel.is_none() && self.tooltip.is_some();
-        if self.note_editor.is_none() && !self.popup_menu.is_open() && self.tool_panel.open_kind().is_none() && self.shortcuts_panel.is_none() && self.settings_panel.is_none() && self.extract_panel.is_none() && !draw_tip {
+        if self.note_editor.is_none() && !self.popup_menu.is_open() && self.tool_panel.open_kind().is_none() && self.shortcuts_panel.is_none() && self.settings_panel.is_none() && self.extract_panel.is_none() && !self.default_reader_modal_open && self.error_modal.is_none() && !draw_tip {
             *buf = Vec::new();
             return false;
         }
@@ -6840,6 +6917,12 @@ impl ViewerApp {
         }
         if let Some(panel) = &mut self.extract_panel {
             panel.draw(slice, ww, wh, scale, self.text.as_mut());
+        }
+        if self.default_reader_modal_open {
+            draw_default_reader_modal(slice, ww, wh, scale, self.default_reader_hover, self.text.as_mut());
+        }
+        if let Some(msg) = &self.error_modal {
+            draw_error_modal(slice, ww, wh, scale, msg, self.error_modal_hover, self.text.as_mut());
         }
         if draw_tip {
             if let Some(tip) = &self.tooltip {
@@ -6931,6 +7014,12 @@ impl ViewerApp {
         }
     }
 
+    fn show_error_modal(&mut self, msg: &str) {
+        self.error_modal = Some(msg.to_string());
+        self.error_modal_hover = false;
+        self.request_redraw();
+    }
+
     fn empty_recent_cards(&self) -> Option<(u32, Vec<recent::RecentCard>)> {
         let w = self.window.as_ref()?;
         let size = w.inner_size();
@@ -7012,11 +7101,11 @@ impl ViewerApp {
         let doc = match crash::guard_call(|| open_viewer_doc(&path, None)) {
             Ok(Ok(d)) => d,
             Ok(Err(err)) => {
-                menu::show_error_dialog(&window, &err);
+                self.show_error_modal(&err);
                 return;
             }
             Err(err) => {
-                menu::show_error_dialog(&window, &err);
+                self.show_error_modal(&err);
                 return;
             }
         };
@@ -7403,13 +7492,6 @@ impl ApplicationHandler<AppEvent> for ViewerApp {
         self.clamp_scroll_and_page();
         self.update_title();
         self.check_and_restore_recovery();
-        if !self.prefs.asked_default_reader {
-            self.prefs.asked_default_reader = true;
-            let _ = lastpos::save_prefs(&self.prefs);
-            if menu::ask_default_reader(&window) {
-                let _ = menu::open_external_url(Some(&window), "ms-settings:defaultapps");
-            }
-        }
         window.request_redraw();
     }
 
@@ -7708,6 +7790,140 @@ fn blit_layout(
                 cur_scale,
             );
         }
+    }
+}
+
+fn error_modal_geom(win_w: u32, win_h: u32, scale: f64) -> (toolbar::RectPx, toolbar::RectPx) {
+    let s = |v: f64| (v * scale).round().max(1.0) as u32;
+    let pw = s(420.0).min(win_w.saturating_sub(s(24.0)));
+    let ph = s(156.0).min(win_h.saturating_sub(s(24.0)));
+    let px = win_w.saturating_sub(pw) / 2;
+    let py = win_h.saturating_sub(ph) / 2;
+    let btn_w = s(86.0);
+    let btn_h = s(28.0);
+    let pad = s(18.0);
+    let ok_r = toolbar::RectPx { x: px + pw - pad - btn_w, y: py + ph - pad - btn_h, w: btn_w, h: btn_h };
+    (toolbar::RectPx { x: px, y: py, w: pw, h: ph }, ok_r)
+}
+
+fn draw_error_modal(
+    buf: &mut [u32],
+    win_w: u32,
+    win_h: u32,
+    scale: f64,
+    msg: &str,
+    hover: bool,
+    text: Option<&mut text::TextRenderer>,
+) {
+    let (panel, ok_r) = error_modal_geom(win_w, win_h, scale);
+    let s = |v: f64| (v * scale).round().max(1.0) as u32;
+    let rad = (8.0 * scale) as f32;
+    toolpanel::fill_rounded_rect(buf, win_w, win_h, panel, rad, 0x0066_3333);
+    let inner = toolbar::RectPx {
+        x: panel.x + 1,
+        y: panel.y + 1,
+        w: panel.w.saturating_sub(2),
+        h: panel.h.saturating_sub(2),
+    };
+    toolpanel::fill_rounded_rect(buf, win_w, win_h, inner, rad, 0x0024_2424);
+    let ok_bg = if hover { 0x004A_7BA7 } else { 0x003D_6A94 };
+    toolpanel::fill_rounded_rect(buf, win_w, win_h, ok_r, (4.0 * scale) as f32, ok_bg);
+    if let Some(tr) = text {
+        let pad = s(18.0);
+        let tw = panel.w.saturating_sub(pad * 2);
+        tr.draw_text_in_rect(
+            buf, win_w, win_h,
+            (panel.x + pad) as i32, (panel.y + s(16.0)) as i32, tw, s(24.0),
+            "OharaPDF",
+            (15.0 * scale) as f32, 0x00F2_8B82, false, true,
+        );
+        for (i, line) in msg.lines().take(2).enumerate() {
+            tr.draw_text_in_rect(
+                buf, win_w, win_h,
+                (panel.x + pad) as i32, (panel.y + s(48.0) + i as u32 * s(20.0)) as i32, tw, s(20.0),
+                line,
+                (12.0 * scale) as f32, 0x00EC_ECEC, false, false,
+            );
+        }
+        tr.draw_text_in_rect(
+            buf, win_w, win_h,
+            ok_r.x as i32, ok_r.y as i32, ok_r.w, ok_r.h,
+            "OK", (13.0 * scale) as f32, 0x00FF_FFFF, true, false,
+        );
+    }
+}
+
+fn default_reader_modal_geom(win_w: u32, win_h: u32, scale: f64) -> (toolbar::RectPx, toolbar::RectPx, toolbar::RectPx) {
+    let s = |v: f64| (v * scale).round().max(1.0) as u32;
+    let pw = s(400.0).min(win_w.saturating_sub(s(24.0)));
+    let ph = s(156.0).min(win_h.saturating_sub(s(24.0)));
+    let px = win_w.saturating_sub(pw) / 2;
+    let py = win_h.saturating_sub(ph) / 2;
+    let btn_w = s(86.0);
+    let btn_h = s(28.0);
+    let pad = s(18.0);
+    let gap = s(10.0);
+    let by = py + ph - pad - btn_h;
+    let no_r = toolbar::RectPx { x: px + pw - pad - btn_w, y: by, w: btn_w, h: btn_h };
+    let yes_r = toolbar::RectPx { x: no_r.x.saturating_sub(gap + btn_w), y: by, w: btn_w, h: btn_h };
+    (toolbar::RectPx { x: px, y: py, w: pw, h: ph }, yes_r, no_r)
+}
+
+fn draw_default_reader_modal(
+    buf: &mut [u32],
+    win_w: u32,
+    win_h: u32,
+    scale: f64,
+    hover: Option<bool>,
+    text: Option<&mut text::TextRenderer>,
+) {
+    let (panel, yes_r, no_r) = default_reader_modal_geom(win_w, win_h, scale);
+    let s = |v: f64| (v * scale).round().max(1.0) as u32;
+    let rad = (8.0 * scale) as f32;
+    toolpanel::fill_rounded_rect(buf, win_w, win_h, panel, rad, 0x0048_4848);
+    let inner = toolbar::RectPx {
+        x: panel.x + 1,
+        y: panel.y + 1,
+        w: panel.w.saturating_sub(2),
+        h: panel.h.saturating_sub(2),
+    };
+    toolpanel::fill_rounded_rect(buf, win_w, win_h, inner, rad, 0x0024_2424);
+    let b_rad = (4.0 * scale) as f32;
+    let yes_bg = if hover == Some(true) { 0x004A_7BA7 } else { 0x003D_6A94 };
+    let no_bg = if hover == Some(false) { 0x003B_3B3B } else { 0x002F_2F2F };
+    toolpanel::fill_rounded_rect(buf, win_w, win_h, yes_r, b_rad, yes_bg);
+    toolpanel::fill_rounded_rect(buf, win_w, win_h, no_r, b_rad, no_bg);
+    if let Some(tr) = text {
+        let pad = s(18.0);
+        let tw = panel.w.saturating_sub(pad * 2);
+        tr.draw_text_in_rect(
+            buf, win_w, win_h,
+            (panel.x + pad) as i32, (panel.y + s(18.0)) as i32, tw, s(24.0),
+            "Set OharaPDF as default? 😎",
+            (15.0 * scale) as f32, 0x00EC_ECEC, false, true,
+        );
+        tr.draw_text_in_rect(
+            buf, win_w, win_h,
+            (panel.x + pad) as i32, (panel.y + s(52.0)) as i32, tw, s(22.0),
+            "You'll not regret it and bugs are always welcome!",
+            (12.5 * scale) as f32, 0x00D0_D0D0, false, false,
+        );
+        tr.draw_text_in_rect(
+            buf, win_w, win_h,
+            (panel.x + pad) as i32, (panel.y + s(74.0)) as i32, tw, s(20.0),
+            "Opens Windows Settings > Apps > Default apps.",
+            (11.5 * scale) as f32, 0x009C_9C9C, false, false,
+        );
+        tr.draw_text_in_rect(
+            buf, win_w, win_h,
+            yes_r.x as i32, yes_r.y as i32, yes_r.w, yes_r.h,
+            "Yes", (13.0 * scale) as f32, 0x00FF_FFFF, true, false,
+        );
+        tr.draw_text_in_rect(
+            buf, win_w, win_h,
+            no_r.x as i32, no_r.y as i32, no_r.w, no_r.h,
+            "No", (13.0 * scale) as f32, 0x00EC_ECEC, true, false,
+        );
     }
 }
 

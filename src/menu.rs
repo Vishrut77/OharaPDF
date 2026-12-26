@@ -1058,7 +1058,7 @@ pub fn confirm_restore_recovery(window: Option<&Window>) -> bool {
     let text = wide_z("Restore unsaved marks from the last session?\n\nYes = Restore, No = Discard");
     let caption = wide_z("OharaPDF");
     // Show a native confirmation box before applying crash recovery marks.
-    let res = unsafe { MessageBoxW(hwnd, text.as_ptr(), caption.as_ptr(), MB_YESNO | MB_ICONQUESTION) };
+    let res = unsafe { MessageBoxW(hwnd, text.as_ptr(), caption.as_ptr(), MB_YESNO) };
     res == IDYES
 }
 
@@ -1090,7 +1090,7 @@ pub fn ask_default_reader(window: &Window) -> bool {
         "Would you like to set OharaPDF as your default reader for PDF and e-book files?\n\nYou can also change this anytime in Windows Settings > Apps > Default apps.",
     );
     let caption = wide_z("OharaPDF");
-    let res = unsafe { MessageBoxW(hwnd, text.as_ptr(), caption.as_ptr(), MB_YESNO | MB_ICONQUESTION) };
+    let res = unsafe { MessageBoxW(hwnd, text.as_ptr(), caption.as_ptr(), MB_YESNO) };
     res == IDYES
 }
 
@@ -1150,6 +1150,23 @@ fn wide_z(s: &str) -> Vec<u16> {
 
 fn os_wide_z(s: &std::ffi::OsStr) -> Vec<u16> {
     s.encode_wide().chain(std::iter::once(0)).collect()
+}
+
+/// Open Windows Default Apps settings so the user can set OharaPDF as default reader.
+pub fn open_default_apps_settings(window: Option<&Window>) {
+    let hwnd = window.and_then(hwnd_from_window).unwrap_or(std::ptr::null_mut());
+    let op = wide_z("open");
+    let target = wide_z("ms-settings:defaultapps");
+    unsafe {
+        let _ = ShellExecuteW(
+            hwnd,
+            op.as_ptr(),
+            target.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        );
+    }
 }
 
 /// Open an external `http://`, `https://`, or `mailto:` URL in the user's default application.
