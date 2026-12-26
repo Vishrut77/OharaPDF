@@ -480,18 +480,79 @@ fn build_epub_doc(
     let mut pages = Vec::new();
     let mut chapter_first_page = Vec::with_capacity(n);
     let mut anchors: HashMap<(usize, String), (usize, f32)> = HashMap::new();
+    let mut cache = ChapterCache::new(cache_cap);
 
-    for (ch_idx, sp) in pkg.spine.iter().enumerate() {
-        if cancel.load(Ordering::Relaxed) {
-            return Err("Opening cancelled.".to_string());
-        }
-        on_progress(((ch_idx * 98) / n).min(98) as u8);
+    // Parallelize chapter parsing + layout across worker threads for fast EPUB/MOBI opening.
+    let worker_count = std::thread::available_parallelism()
+        .map(|p| p.get().clamp(1, 6))
+        .unwrap_or(2)
+        .min(n);
+    let chunk_size = n.div_ceil(worker_count);
+    let completed = std::sync::atomic::AtomicUsize::new(0);
+
+    let results: Result<Vec<(usize, Vec<Block>, LaidBlocks, Vec<(String, u32)>)>, String> =
+        if worker_count <= 1 || pkg.spine.len() < 4 {
+            pkg.spine
+                .iter()
+                .enumerate()
+                .map(|(ch_idx, sp)| {
+                    if cancel.load(Ordering::Relaxed) {
+                        return Err("Opening cancelled.".to_string());
+                    }
+                    on_progress(((ch_idx * 98) / n).min(98) as u8);
+                    let (blocks, laid, ch_anchors) = load_chapter_with_anchors(&zip, sp, settings)?;
+                    let keep = if ch_idx < cache_cap { blocks } else { Vec::new() };
+                    Ok((ch_idx, keep, laid, ch_anchors))
+                })
+                .collect()
+        } else {
+            let chunk_results: Vec<Result<Vec<(usize, Vec<Block>, LaidBlocks, Vec<(String, u32)>)>, String>> =
+                std::thread::scope(|scope| {
+                    let handles: Vec<_> = pkg
+                        .spine
+                        .chunks(chunk_size)
+                        .enumerate()
+                        .map(|(c_idx, slice)| {
+                            let zip_ref = &zip;
+                            let base_idx = c_idx * chunk_size;
+                            let done_ref = &completed;
+                            scope.spawn(move || {
+                                let mut local = Vec::with_capacity(slice.len());
+                                for (off, sp) in slice.iter().enumerate() {
+                                    if cancel.load(Ordering::Relaxed) {
+                                        return Err("Opening cancelled.".to_string());
+                                    }
+                                    let ch_idx = base_idx + off;
+                                    let (blocks, laid, ch_anchors) =
+                                        load_chapter_with_anchors(zip_ref, sp, settings)?;
+                                    let keep = if ch_idx < cache_cap { blocks } else { Vec::new() };
+                                    done_ref.fetch_add(1, Ordering::Relaxed);
+                                    local.push((ch_idx, keep, laid, ch_anchors));
+                                }
+                                Ok(local)
+                            })
+                        })
+                        .collect();
+                    handles
+                        .into_iter()
+                        .map(|h| h.join().unwrap_or_else(|_| Err("Chapter layout thread panicked.".to_string())))
+                        .collect()
+                });
+            let mut flat = Vec::with_capacity(pkg.spine.len());
+            for r in chunk_results {
+                flat.extend(r?);
+            }
+            flat.sort_by_key(|(idx, _, _, _)| *idx);
+            on_progress(98);
+            Ok(flat)
+        };
+
+    for (ch_idx, keep_blocks, laid, ch_anchors) in results? {
+        let sp = &pkg.spine[ch_idx];
         href_to_chapter.insert(sp.href.clone(), ch_idx);
         let first_global_pg = pages.len();
         chapter_first_page.push(first_global_pg);
 
-        let (blocks, laid, ch_anchors) = load_chapter_with_anchors(&zip, sp, settings)?;
-        let _ = blocks; // Drops parsed blocks immediately after paginating chapter `ch_idx`.
         for (local_i, p) in laid.pages.iter().enumerate() {
             if local_i > u16::MAX as usize || ch_idx > u16::MAX as usize {
                 return Err("EPUB exceeds maximum chapter/page index limit.".to_string());
@@ -510,6 +571,9 @@ fn build_epub_doc(
             let (local_pg, y_pt) = page_for_char_in_laid(&laid.pages, &laid.frags, ch_off);
             anchors.entry((ch_idx, frag_id)).or_insert((first_global_pg + local_pg, y_pt));
         }
+        if ch_idx < cache_cap {
+            cache.insert(ch_idx, keep_blocks, laid);
+        }
     }
 
     let (flat_toc, root_toc) = flatten_toc(&pkg.toc, &href_to_chapter, &chapter_first_page, &anchors);
@@ -526,7 +590,7 @@ fn build_epub_doc(
             flat_toc,
             root_toc,
         }),
-        cache: Mutex::new(ChapterCache::new(cache_cap)),
+        cache: Mutex::new(cache),
     })
 }
 
