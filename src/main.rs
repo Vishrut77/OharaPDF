@@ -1615,6 +1615,10 @@ impl ViewerApp {
                 }
                 false
             }
+            SidebarHit::Close => {
+                self.toggle_sidebar();
+                return true;
+            }
             SidebarHit::Tab(tab) => {
                 self.sidebar_focused = true;
                 if self.sidebar.switch_tab(tab) {

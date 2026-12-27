@@ -260,6 +260,7 @@ impl SidebarState {
 pub struct SidebarLayout {
     pub rect: RectPx,
     pub tab_rects: [RectPx; 2],
+    pub close_rect: RectPx,
     pub list_rect: RectPx,
     pub row_h: u32,
     pub scale: f64,
@@ -287,6 +288,7 @@ impl SidebarLayout {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SidebarHit {
     Tab(SidebarTab),
+    Close,
     ToggleSection(SectionId),
     ToggleOtherFile(PathBuf),
     ToggleOutline(usize),
@@ -334,11 +336,14 @@ pub fn compute_layout(open: bool, side_w: u32, top_y: u32, win_h: u32, scale: f6
     let h = win_h - top_y;
     let tab_h = ((TAB_BAR_H_LOGICAL * s).round() as u32).min(h);
     let inner_w = side_w.saturating_sub(1);
-    let tw = inner_w / 2;
+    let close_w = tab_h.min(inner_w / 4);
+    let tabs_w = inner_w.saturating_sub(close_w);
+    let tw = tabs_w / 2;
     let tab_rects = [
         RectPx { x: 0, y: top_y, w: tw, h: tab_h },
-        RectPx { x: tw, y: top_y, w: inner_w - tw, h: tab_h },
+        RectPx { x: tw, y: top_y, w: tabs_w.saturating_sub(tw), h: tab_h },
     ];
+    let close_rect = RectPx { x: tabs_w, y: top_y, w: close_w, h: tab_h };
     let list_y = top_y + tab_h;
     let list_rect = RectPx {
         x: 0,
@@ -349,6 +354,7 @@ pub fn compute_layout(open: bool, side_w: u32, top_y: u32, win_h: u32, scale: f6
     Some(SidebarLayout {
         rect: RectPx { x: 0, y: top_y, w: side_w, h },
         tab_rects,
+        close_rect,
         list_rect,
         row_h: (ROW_H_LOGICAL * s).round().max(18.0) as u32,
         scale: s,
@@ -490,6 +496,9 @@ pub fn hit_test(
 ) -> SidebarHit {
     if !layout.rect.contains(px, py) {
         return SidebarHit::Outside;
+    }
+    if layout.close_rect.contains(px, py) {
+        return SidebarHit::Close;
     }
     for (idx, tab) in SidebarTab::ALL.iter().enumerate() {
         if layout.tab_rects[idx].contains(px, py) {
@@ -709,6 +718,10 @@ fn draw_tab_bar(
         if active && r.h > line_h {
             fill_rect(buf, win_w, win_h, r.x + 6, r.y + r.h - line_h - 1, r.w.saturating_sub(12), line_h, ACCENT);
         }
+    }
+    let cr = layout.close_rect;
+    if let Some(tr) = text.as_deref_mut() {
+        tr.draw_text_in_rect(buf, win_w, win_h, cr.x as i32, cr.y as i32, cr.w, cr.h, "×", (15.0 * layout.scale) as f32, TEXT_DIM, true, false);
     }
     fill_rect(buf, win_w, win_h, layout.list_rect.x, layout.list_rect.y.saturating_sub(1), layout.list_rect.w, 1, BORDER_COLOR);
 }
