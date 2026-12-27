@@ -16,13 +16,13 @@
   <meta property="og:title" content="OharaPDF — Fast, Lightweight Rust PDF &amp; E-book Reader for Windows" />
   <meta property="og:description" content="Free &amp; open-source Windows reader built in Rust. Starts at ~12 MB idle RAM with full PDF annotations, dark/light/sepia themes, EPUB, MOBI, CBZ, XPS, JXL &amp; HEIC." />
   <meta property="og:url" content="https://vishrut77.github.io/OharaPDF/" />
-  <meta property="og:image" content="https://vishrut77.github.io/OharaPDF/assets/page-normal.jpg" />
+  <meta property="og:image" content="https://vishrut77.github.io/OharaPDF/assets/page-normal.jpg?v=2" />
 
   <!-- Twitter / X Card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="OharaPDF — Fast, Lightweight Rust PDF &amp; E-book Reader for Windows" />
   <meta name="twitter:description" content="Starts at ~12 MB idle RAM and 0% CPU. Full PDF annotations, EPUB, MOBI, CBZ, XPS, JXL &amp; HEIC in one tiny Rust binary." />
-  <meta name="twitter:image" content="https://vishrut77.github.io/OharaPDF/assets/page-normal.jpg" />
+  <meta name="twitter:image" content="https://vishrut77.github.io/OharaPDF/assets/page-normal.jpg?v=2" />
 
   <!-- Structured Data (Google Rich Results) -->
   <script type="application/ld+json">
@@ -113,7 +113,7 @@
         <button class="chip" data-page="sepia" onclick="setPageTheme('sepia')">Sepia</button>
       </div>
       <div class="viewer-frame" id="shot-frame" style="background:#1e1e1e;">
-        <img id="shot-img" src="assets/page-normal.jpg" alt="OharaPDF running on Windows with Bookmarks sidebar, highlights, underline, squiggly, strikeout, and sticky note" style="display:block;width:100%;height:auto;" />
+        <img id="shot-img" src="assets/page-normal.jpg?v=2" alt="OharaPDF running on Windows with Bookmarks sidebar, highlights, underline, squiggly, strikeout, and sticky note" style="display:block;width:100%;height:auto;" />
       </div>
     </div>
   </section>
@@ -305,7 +305,7 @@ ISCC.exe installer\OharaPDF.iss</code></pre>
     const shotImg = document.getElementById('shot-img');
     const shotFrame = document.getElementById('shot-frame');
     const shots = {
-      'dark-normal': 'assets/page-normal.jpg',
+      'dark-normal': 'assets/page-normal.jpg?v=2',
       'dark-dark': 'assets/page-dark.jpg',
       'dark-sepia': 'assets/page-sepia.jpg',
       'light-normal': 'assets/ui-light.png'
