@@ -104,10 +104,13 @@
   <section class="preview-section">
     <div class="container">
       <div class="preview-controls">
-        <span>Page theme:</span>
-        <button class="chip active" data-page="normal" onclick="setShotTheme('normal', this)">Normal</button>
-        <button class="chip" data-page="dark" onclick="setShotTheme('dark', this)">Dark</button>
-        <button class="chip" data-page="sepia" onclick="setShotTheme('sepia', this)">Sepia</button>
+        <span>UI theme:</span>
+        <button class="chip active" data-ui="dark" onclick="setUiTheme('dark')">Dark</button>
+        <button class="chip" data-ui="light" onclick="setUiTheme('light')">Light</button>
+        <span style="margin-left:14px;">Page theme:</span>
+        <button class="chip active" data-page="normal" onclick="setPageTheme('normal')">Normal</button>
+        <button class="chip" data-page="dark" onclick="setPageTheme('dark')">Dark</button>
+        <button class="chip" data-page="sepia" onclick="setPageTheme('sepia')">Sepia</button>
       </div>
       <div class="viewer-frame" id="shot-frame" style="background:#1e1e1e;">
         <img id="shot-img" src="assets/page-normal.jpg" alt="OharaPDF running on Windows with Bookmarks sidebar, highlights, underline, squiggly, strikeout, and sticky note" style="display:block;width:100%;height:auto;" />
@@ -300,18 +303,36 @@ ISCC.exe installer\OharaPDF.iss</code></pre>
 
   <script>
     const shotImg = document.getElementById('shot-img');
-    const pageShots = {
-      normal: 'assets/page-normal.jpg',
-      dark: 'assets/page-dark.jpg',
-      sepia: 'assets/page-sepia.jpg'
+    const shotFrame = document.getElementById('shot-frame');
+    const shots = {
+      'dark-normal': 'assets/page-normal.jpg',
+      'dark-dark': 'assets/page-dark.jpg',
+      'dark-sepia': 'assets/page-sepia.jpg',
+      'light-normal': 'assets/ui-light.png'
     };
-    Object.values(pageShots).forEach(src => { const img = new Image(); img.src = src; });
-    function setShotTheme(mode, btn) {
-      btn.parentElement.querySelectorAll('[data-page]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      if (pageShots[mode]) {
-        shotImg.src = pageShots[mode];
-      }
+    Object.values(shots).forEach(src => { const img = new Image(); img.src = src; });
+
+    let currentUi = 'dark';
+    let currentPage = 'normal';
+
+    function renderShot() {
+      document.querySelectorAll('[data-ui]').forEach(b => b.classList.toggle('active', b.dataset.ui === currentUi));
+      document.querySelectorAll('[data-page]').forEach(b => b.classList.toggle('active', b.dataset.page === currentPage));
+      const key = currentUi === 'light' ? 'light-normal' : 'dark-' + currentPage;
+      shotImg.src = shots[key];
+      shotFrame.style.background = currentUi === 'light' ? '#f3f3f3' : '#1e1e1e';
+    }
+
+    function setUiTheme(ui) {
+      currentUi = ui;
+      if (ui === 'light') currentPage = 'normal';
+      renderShot();
+    }
+
+    function setPageTheme(page) {
+      currentPage = page;
+      if (page !== 'normal' && currentUi === 'light') currentUi = 'dark';
+      renderShot();
     }
   </script>
 </body>
