@@ -739,7 +739,7 @@ fn build_file_entries(state: &MenuState, keys: &[(KeyDesc, Action)]) -> Vec<Menu
         item(ID_RELOAD, with_shortcut(keys, "Reload", Action::Reload), false, state.has_doc),
         item(ID_SAVE, with_shortcut(keys, "Save", Action::Save), false, can_annot && state.is_dirty),
         item(ID_SAVE_AS, with_shortcut(keys, "Save as...", Action::SaveAs), false, can_annot),
-        item(ID_EXTRACT_PAGES, with_shortcut(keys, "Extract pages...", Action::ExtractPages), false, can_annot),
+        item(ID_EXTRACT_PAGES, with_shortcut(keys, "Extract pages (PDF)...", Action::ExtractPages), false, can_annot),
         item(ID_PRINT, with_shortcut(keys, "Print...", Action::Print), false, state.has_doc),
         MenuEntry::Separator,
         item(ID_CLOSE_TAB, with_shortcut(keys, "Close tab", Action::CloseTab), false, state.has_doc),
@@ -1629,7 +1629,7 @@ mod tests {
         let MenuEntry::Submenu { items, .. } = &entries[0] else { panic!("expected File submenu") };
         assert!(items.iter().any(|e| matches!(e, MenuEntry::Item { id: ID_PRINT, label, enabled: true, .. } if label == "Print...\tCtrl+P")));
         assert!(items.iter().any(|e| matches!(e, MenuEntry::Item { id: ID_RELOAD, label, enabled: true, .. } if label == "Reload\tF5")));
-        assert!(items.iter().any(|e| matches!(e, MenuEntry::Item { id: ID_EXTRACT_PAGES, label, enabled: true, .. } if label == "Extract pages...\tCtrl+Shift+E")));
+        assert!(items.iter().any(|e| matches!(e, MenuEntry::Item { id: ID_EXTRACT_PAGES, label, enabled: true, .. } if label == "Extract pages (PDF)...\tCtrl+Shift+E")));
         assert!(!items.iter().any(|e| matches!(
             e,
             MenuEntry::Item { label, .. } | MenuEntry::Submenu { label, .. }
@@ -1651,7 +1651,7 @@ mod tests {
         let entries_no_doc = build_main_entries(&st, &keys);
         let MenuEntry::Submenu { items, .. } = &entries_no_doc[0] else { panic!("expected File submenu") };
         assert!(items.iter().any(|e| matches!(e, MenuEntry::Item { id: ID_PRINT, label, enabled: false, .. } if label == "Print...\tCtrl+P")));
-        assert!(items.iter().any(|e| matches!(e, MenuEntry::Item { id: ID_EXTRACT_PAGES, label, enabled: false, .. } if label == "Extract pages...\tCtrl+Shift+E")));
+        assert!(items.iter().any(|e| matches!(e, MenuEntry::Item { id: ID_EXTRACT_PAGES, label, enabled: false, .. } if label == "Extract pages (PDF)...\tCtrl+Shift+E")));
     }
 
     #[test]

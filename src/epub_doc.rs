@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, RwLock};
 
 use crate::document::{Bitmap, Document, LinkTarget, PageText, SearchDocFactory, TextBox, rotated_size};
 use crate::epub::{self, EpubPackage, TocItem};
@@ -90,11 +90,7 @@ impl ChapterCache {
     }
 }
 
-struct EpubCore {
-    zip: Arc<ZipArchive>,
-    pkg: EpubPackage,
-    href_to_chapter: HashMap<String, usize>,
-    settings: TextViewSettings,
+struct EpubIndex {
     pages: Vec<EpubPageIndex>,
     chapter_first_page: Vec<usize>,
     anchors: HashMap<(usize, String), (usize, f32)>,
@@ -102,10 +98,25 @@ struct EpubCore {
     root_toc: Vec<usize>,
 }
 
+struct EpubCore {
+    zip: Arc<ZipArchive>,
+    pkg: EpubPackage,
+    href_to_chapter: HashMap<String, usize>,
+    settings: TextViewSettings,
+    index: RwLock<EpubIndex>,
+    bg_cancel: AtomicBool,
+}
+
 /// Memory-friendly EPUB document holding compressed ZIP bytes, page/TOC index, and a 3-chapter LRU cache.
 pub struct EpubDocument {
     core: Arc<EpubCore>,
     cache: Mutex<ChapterCache>,
+}
+
+impl Drop for EpubDocument {
+    fn drop(&mut self) {
+        self.core.bg_cancel.store(true, Ordering::Release);
+    }
 }
 
 impl EpubDocument {
@@ -162,7 +173,15 @@ impl EpubDocument {
     }
 
     fn render_unrotated_region(&self, page: usize, zoom: f32, rx: u32, ry: u32, w: u32, h: u32) -> Result<Bitmap, String> {
-        let p = self.core.pages.get(page).copied().ok_or_else(|| "Page index out of range.".to_string())?;
+        let p = self
+            .core
+            .index
+            .read()
+            .map_err(|_| "EPUB index lock poisoned.".to_string())?
+            .pages
+            .get(page)
+            .copied()
+            .ok_or_else(|| "Page index out of range.".to_string())?;
         let ch_idx = p.chapter_idx as usize;
         let local_pg = p.chapter_local_page as usize;
         let zip = &self.core.zip;
@@ -217,7 +236,7 @@ impl EpubDocument {
     }
 
     fn hit_href_at(&self, page: usize, x_pt: f32, y_pt: f32) -> Option<(usize, String, TextBox)> {
-        let p = self.core.pages.get(page).copied()?;
+        let p = self.core.index.read().ok()?.pages.get(page).copied()?;
         let ch_idx = p.chapter_idx as usize;
         let local_pg = p.chapter_local_page as usize;
         let settings = self.core.settings;
@@ -243,7 +262,7 @@ impl EpubDocument {
 
 impl Document for EpubDocument {
     fn page_count(&self) -> usize {
-        self.core.pages.len()
+        self.core.index.read().map_or(0, |idx| idx.pages.len())
     }
 
     fn supports_text(&self) -> bool {
@@ -267,7 +286,7 @@ impl Document for EpubDocument {
     }
 
     fn page_start_char(&self, page: usize) -> Option<u32> {
-        self.core.pages.get(page).map(|p| p.start_char)
+        self.core.index.read().ok()?.pages.get(page).map(|p| p.start_char)
     }
 
     fn char_offset_at(&self, page: usize, offset_pt: f32) -> Option<u32> {
@@ -279,7 +298,7 @@ impl Document for EpubDocument {
     }
 
     fn page_pos_at(&self, page: usize, offset_pt: f32) -> Option<(u16, u32)> {
-        let p = self.core.pages.get(page).copied()?;
+        let p = self.core.index.read().ok()?.pages.get(page).copied()?;
         let ch_idx = p.chapter_idx as usize;
         let local_pg = p.chapter_local_page as usize;
         let off = self
@@ -301,23 +320,26 @@ impl Document for EpubDocument {
 
     fn page_for_pos(&self, chapter: u16, char_offset: u32) -> Option<(usize, f32)> {
         let ch_idx = chapter as usize;
-        if self.core.pages.is_empty() {
-            return Some((0, 0.0));
-        }
-        let first_pg = self.core.chapter_first_page.get(ch_idx).copied().unwrap_or(0);
-        let mut pg = first_pg;
-        for (idx, p) in self.core.pages.iter().enumerate().skip(first_pg) {
-            if p.chapter_idx != chapter {
-                break;
+        let (pg, local_pg) = {
+            let idx = self.core.index.read().ok()?;
+            if idx.pages.is_empty() {
+                return Some((0, 0.0));
             }
-            pg = idx;
-            if p.end_char > char_offset {
-                break;
+            let first_pg = idx.chapter_first_page.get(ch_idx).copied().unwrap_or(0);
+            let mut pg = first_pg;
+            for (i, p) in idx.pages.iter().enumerate().skip(first_pg) {
+                if p.chapter_idx != chapter {
+                    break;
+                }
+                pg = i;
+                if p.end_char > char_offset {
+                    break;
+                }
             }
-        }
+            (pg, idx.pages.get(pg).map_or(0, |p| p.chapter_local_page as usize))
+        };
         let y_pt = self
             .with_chapter(ch_idx, |ch| {
-                let local_pg = self.core.pages[pg].chapter_local_page as usize;
                 let Some(pm) = ch.laid.pages.get(local_pg) else { return Ok(0.0) };
                 let s = pm.first_frag as usize;
                 let e = s + pm.frag_count as usize;
@@ -334,13 +356,14 @@ impl Document for EpubDocument {
     }
 
     fn has_outline(&self) -> bool {
-        !self.core.root_toc.is_empty()
+        self.core.index.read().is_ok_and(|idx| !idx.root_toc.is_empty())
     }
 
     fn outline_children(&self, parent_first: Option<(u32, i32)>, depth: u16) -> Vec<OutlineItem> {
+        let Ok(index) = self.core.index.read() else { return Vec::new() };
         let indices: &[usize] = match parent_first {
-            None => &self.core.root_toc,
-            Some((id, _)) => match id.checked_sub(1).and_then(|i| self.core.flat_toc.get(i as usize)) {
+            None => &index.root_toc,
+            Some((id, _)) => match id.checked_sub(1).and_then(|i| index.flat_toc.get(i as usize)) {
                 Some(n) => &n.children_idx,
                 None => &[],
             },
@@ -348,7 +371,7 @@ impl Document for EpubDocument {
         indices
             .iter()
             .map(|&idx| {
-                let node = &self.core.flat_toc[idx];
+                let node = &index.flat_toc[idx];
                 OutlineItem {
                     title: node.title.clone(),
                     page: node.page,
@@ -362,8 +385,9 @@ impl Document for EpubDocument {
     }
 
     fn outline_heading_for_page(&self, page: usize) -> Option<String> {
+        let index = self.core.index.read().ok()?;
         let mut best: Option<&str> = None;
-        for entry in &self.core.flat_toc {
+        for entry in &index.flat_toc {
             if entry.page.is_some_and(|pg| pg <= page) {
                 best = Some(entry.title.as_str());
             }
@@ -378,18 +402,22 @@ impl Document for EpubDocument {
             xhtml::HrefTarget::External(url) => Some(LinkTarget::Url(url)),
             xhtml::HrefTarget::Fragment(frag) => {
                 self.core
+                    .index
+                    .read()
+                    .ok()?
                     .anchors
                     .get(&(ch_idx, frag))
                     .map(|&(pg, y)| LinkTarget::Internal { page: pg, y_pt: y })
             }
             xhtml::HrefTarget::Zip { entry, fragment } => {
                 let target_ch = *self.core.href_to_chapter.get(&entry)?;
+                let index = self.core.index.read().ok()?;
                 if let Some(frag) = fragment {
-                    if let Some(&(pg, y)) = self.core.anchors.get(&(target_ch, frag)) {
+                    if let Some(&(pg, y)) = index.anchors.get(&(target_ch, frag)) {
                         return Some(LinkTarget::Internal { page: pg, y_pt: y });
                     }
                 }
-                let pg = *self.core.chapter_first_page.get(target_ch)?;
+                let pg = *index.chapter_first_page.get(target_ch)?;
                 Some(LinkTarget::Internal { page: pg, y_pt: 0.0 })
             }
             xhtml::HrefTarget::Blocked => None,
@@ -418,7 +446,15 @@ impl Document for EpubDocument {
     }
 
     fn page_text(&self, page: usize) -> Result<PageText, String> {
-        let p = self.core.pages.get(page).copied().ok_or_else(|| "Page index out of range.".to_string())?;
+        let p = self
+            .core
+            .index
+            .read()
+            .map_err(|_| "EPUB index lock poisoned.".to_string())?
+            .pages
+            .get(page)
+            .copied()
+            .ok_or_else(|| "Page index out of range.".to_string())?;
         let ch_idx = p.chapter_idx as usize;
         let local_pg = p.chapter_local_page as usize;
         let settings = self.core.settings;
@@ -477,82 +513,25 @@ fn build_epub_doc(
 ) -> Result<EpubDocument, String> {
     let n = pkg.spine.len().max(1);
     let mut href_to_chapter = HashMap::with_capacity(n);
+    for (ch_idx, sp) in pkg.spine.iter().enumerate() {
+        href_to_chapter.insert(sp.href.clone(), ch_idx);
+    }
+
+    // Lay out only the first 1-2 chapters synchronously so Page 1 (and cover) opens instantaneously (~30-50 ms).
+    let initial_count = pkg.spine.len().min(2);
     let mut pages = Vec::new();
     let mut chapter_first_page = Vec::with_capacity(n);
     let mut anchors: HashMap<(usize, String), (usize, f32)> = HashMap::new();
     let mut cache = ChapterCache::new(cache_cap);
 
-    // Parallelize chapter parsing + layout across worker threads for fast EPUB/MOBI opening.
-    let worker_count = std::thread::available_parallelism()
-        .map(|p| p.get().clamp(1, 6))
-        .unwrap_or(2)
-        .min(n);
-    let chunk_size = n.div_ceil(worker_count);
-    let completed = std::sync::atomic::AtomicUsize::new(0);
-
-    let results: Result<Vec<(usize, Vec<Block>, LaidBlocks, Vec<(String, u32)>)>, String> =
-        if worker_count <= 1 || pkg.spine.len() < 4 {
-            pkg.spine
-                .iter()
-                .enumerate()
-                .map(|(ch_idx, sp)| {
-                    if cancel.load(Ordering::Relaxed) {
-                        return Err("Opening cancelled.".to_string());
-                    }
-                    on_progress(((ch_idx * 98) / n).min(98) as u8);
-                    let (blocks, laid, ch_anchors) = load_chapter_with_anchors(&zip, sp, settings)?;
-                    let keep = if ch_idx < cache_cap { blocks } else { Vec::new() };
-                    Ok((ch_idx, keep, laid, ch_anchors))
-                })
-                .collect()
-        } else {
-            let chunk_results: Vec<Result<Vec<(usize, Vec<Block>, LaidBlocks, Vec<(String, u32)>)>, String>> =
-                std::thread::scope(|scope| {
-                    let handles: Vec<_> = pkg
-                        .spine
-                        .chunks(chunk_size)
-                        .enumerate()
-                        .map(|(c_idx, slice)| {
-                            let zip_ref = &zip;
-                            let base_idx = c_idx * chunk_size;
-                            let done_ref = &completed;
-                            scope.spawn(move || {
-                                let mut local = Vec::with_capacity(slice.len());
-                                for (off, sp) in slice.iter().enumerate() {
-                                    if cancel.load(Ordering::Relaxed) {
-                                        return Err("Opening cancelled.".to_string());
-                                    }
-                                    let ch_idx = base_idx + off;
-                                    let (blocks, laid, ch_anchors) =
-                                        load_chapter_with_anchors(zip_ref, sp, settings)?;
-                                    let keep = if ch_idx < cache_cap { blocks } else { Vec::new() };
-                                    done_ref.fetch_add(1, Ordering::Relaxed);
-                                    local.push((ch_idx, keep, laid, ch_anchors));
-                                }
-                                Ok(local)
-                            })
-                        })
-                        .collect();
-                    handles
-                        .into_iter()
-                        .map(|h| h.join().unwrap_or_else(|_| Err("Chapter layout thread panicked.".to_string())))
-                        .collect()
-                });
-            let mut flat = Vec::with_capacity(pkg.spine.len());
-            for r in chunk_results {
-                flat.extend(r?);
-            }
-            flat.sort_by_key(|(idx, _, _, _)| *idx);
-            on_progress(98);
-            Ok(flat)
-        };
-
-    for (ch_idx, keep_blocks, laid, ch_anchors) in results? {
+    for ch_idx in 0..initial_count {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("Opening cancelled.".to_string());
+        }
         let sp = &pkg.spine[ch_idx];
-        href_to_chapter.insert(sp.href.clone(), ch_idx);
+        let (blocks, laid, ch_anchors) = load_chapter_with_anchors(&zip, sp, settings)?;
         let first_global_pg = pages.len();
         chapter_first_page.push(first_global_pg);
-
         for (local_i, p) in laid.pages.iter().enumerate() {
             if local_i > u16::MAX as usize || ch_idx > u16::MAX as usize {
                 return Err("EPUB exceeds maximum chapter/page index limit.".to_string());
@@ -572,24 +551,117 @@ fn build_epub_doc(
             anchors.entry((ch_idx, frag_id)).or_insert((first_global_pg + local_pg, y_pt));
         }
         if ch_idx < cache_cap {
-            cache.insert(ch_idx, keep_blocks, laid);
+            cache.insert(ch_idx, blocks, laid);
         }
     }
 
     let (flat_toc, root_toc) = flatten_toc(&pkg.toc, &href_to_chapter, &chapter_first_page, &anchors);
-    on_progress(100);
-    Ok(EpubDocument {
-        core: Arc::new(EpubCore {
-            zip,
-            pkg,
-            href_to_chapter,
-            settings,
+    let core = Arc::new(EpubCore {
+        zip,
+        pkg,
+        href_to_chapter,
+        settings,
+        index: RwLock::new(EpubIndex {
             pages,
             chapter_first_page,
             anchors,
             flat_toc,
             root_toc,
         }),
+        bg_cancel: AtomicBool::new(false),
+    });
+
+    // Lay out remaining chapters in parallel on a background thread and publish them into `core.index`.
+    if initial_count < core.pkg.spine.len() {
+        let bg_core = Arc::clone(&core);
+        let _ = std::thread::Builder::new()
+            .name("epub-bg-layout".into())
+            .spawn(move || {
+                let remaining = bg_core.pkg.spine.len() - initial_count;
+                let worker_count = std::thread::available_parallelism()
+                    .map(|p| p.get().clamp(1, 6))
+                    .unwrap_or(2)
+                    .min(remaining);
+                let chunk_size = remaining.div_ceil(worker_count);
+                let slice_all = &bg_core.pkg.spine[initial_count..];
+                let chunk_results: Vec<Result<Vec<(usize, LaidBlocks, Vec<(String, u32)>)>, String>> =
+                    std::thread::scope(|scope| {
+                        let handles: Vec<_> = slice_all
+                            .chunks(chunk_size)
+                            .enumerate()
+                            .map(|(c_idx, slice)| {
+                                let zip_ref = &bg_core.zip;
+                                let cancel_ref = &bg_core.bg_cancel;
+                                let settings = bg_core.settings;
+                                let base_idx = initial_count + c_idx * chunk_size;
+                                scope.spawn(move || {
+                                    let mut local = Vec::with_capacity(slice.len());
+                                    for (off, sp) in slice.iter().enumerate() {
+                                        if cancel_ref.load(Ordering::Relaxed) {
+                                            return Err("cancelled".to_string());
+                                        }
+                                        let ch_idx = base_idx + off;
+                                        let (blocks, laid, ch_anchors) =
+                                            load_chapter_with_anchors(zip_ref, sp, settings)?;
+                                        let _ = blocks;
+                                        local.push((ch_idx, laid, ch_anchors));
+                                    }
+                                    Ok(local)
+                                })
+                            })
+                            .collect();
+                        handles
+                            .into_iter()
+                            .map(|h| h.join().unwrap_or_else(|_| Err("bg panic".to_string())))
+                            .collect()
+                    });
+                let mut flat = Vec::with_capacity(remaining);
+                for r in chunk_results {
+                    let Ok(items) = r else { return };
+                    flat.extend(items);
+                }
+                flat.sort_by_key(|(idx, _, _)| *idx);
+
+                if bg_core.bg_cancel.load(Ordering::Relaxed) {
+                    return;
+                }
+                let Ok(mut idx) = bg_core.index.write() else { return };
+                for (ch_idx, laid, ch_anchors) in flat {
+                    let first_global_pg = idx.pages.len();
+                    idx.chapter_first_page.push(first_global_pg);
+                    for (local_i, p) in laid.pages.iter().enumerate() {
+                        if local_i > u16::MAX as usize || ch_idx > u16::MAX as usize {
+                            break;
+                        }
+                        if idx.pages.len() >= crate::safe_alloc::MAX_PAGE_COUNT {
+                            break;
+                        }
+                        idx.pages.push(EpubPageIndex {
+                            chapter_idx: ch_idx as u16,
+                            chapter_local_page: local_i as u16,
+                            start_char: p.start_char,
+                            end_char: p.end_char,
+                        });
+                    }
+                    for (frag_id, ch_off) in ch_anchors {
+                        let (local_pg, y_pt) = page_for_char_in_laid(&laid.pages, &laid.frags, ch_off);
+                        idx.anchors.entry((ch_idx, frag_id)).or_insert((first_global_pg + local_pg, y_pt));
+                    }
+                }
+                let (flat_toc, root_toc) = flatten_toc(
+                    &bg_core.pkg.toc,
+                    &bg_core.href_to_chapter,
+                    &idx.chapter_first_page,
+                    &idx.anchors,
+                );
+                idx.flat_toc = flat_toc;
+                idx.root_toc = root_toc;
+            });
+    }
+
+    on_progress(100);
+    Ok(EpubDocument {
+        core,
         cache: Mutex::new(cache),
     })
 }

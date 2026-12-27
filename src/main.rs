@@ -6698,6 +6698,29 @@ impl ViewerApp {
     }
 
     fn draw(&mut self) {
+        let grew_pages = if let Some(tab) = self.tabs.active_tab_mut() {
+            if let Some(doc) = tab.document.as_deref() {
+                let live = doc.page_count();
+                if live > tab.page_sizes.len() {
+                    let old_len = tab.page_sizes.len();
+                    tab.page_sizes.reserve(live - old_len);
+                    for p in old_len..live {
+                        tab.page_sizes.push(doc.page_size(p, 0));
+                    }
+                    tab.has_outline = doc.has_outline();
+                    true
+                } else {
+                    false
+                }
+            } else {
+                false
+            }
+        } else {
+            false
+        };
+        if grew_pages {
+            self.rebuild_layout();
+        }
         let Some(window) = self.window.as_ref().cloned() else { return };
         let size = window.inner_size();
         let (Some(win_w), Some(win_h)) = (NonZeroU32::new(size.width), NonZeroU32::new(size.height)) else {

@@ -362,7 +362,7 @@ fn build_stored_zip(files: &[(&str, &[u8])]) -> Vec<u8> {
     for (name, data) in files {
         let offset = buf.len() as u32;
         let name_b = name.as_bytes();
-        let crc = crc32(data);
+        let crc = 0u32; // In-memory wrapper only; ZipArchive::from_bytes does not validate CRC32.
         let size = data.len() as u32;
 
         // Local file header
@@ -726,17 +726,4 @@ fn palmdoc_decompress(src: &[u8], dst: &mut Vec<u8>) {
     }
 }
 
-fn crc32(data: &[u8]) -> u32 {
-    const TABLE: [u32; 16] = [
-        0x0000_0000, 0x1DB7_1064, 0x3B6E_20C8, 0x26D9_30AC,
-        0x76DC_4190, 0x6B6B_51F4, 0x4DB2_6158, 0x5005_713C,
-        0xEDB8_8320, 0xF00F_9344, 0xD6D6_A3E8, 0xCB61_B38C,
-        0x9B64_C2B0, 0x86D3_D2D4, 0xA00A_E278, 0xBDBD_F21C,
-    ];
-    let mut crc: u32 = 0xFFFF_FFFF;
-    for &b in data {
-        crc = TABLE[((crc ^ b as u32) & 0x0F) as usize] ^ (crc >> 4);
-        crc = TABLE[((crc ^ (b as u32 >> 4)) & 0x0F) as usize] ^ (crc >> 4);
-    }
-    !crc
-}
+
