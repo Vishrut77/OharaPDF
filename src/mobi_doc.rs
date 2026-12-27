@@ -19,7 +19,7 @@ pub fn is_mobi_path(path: &Path) -> bool {
 /// Open a MOBI e-book through the rich `EpubDocument` engine by wrapping its HTML
 /// content and extracted heading outline into an in-memory EPUB container.
 pub fn open_mobi(path: &Path, settings: TextViewSettings) -> Result<Box<dyn Document + Send>, String> {
-    let (header_title, raw_html, images) = read_mobi_content(path)?;
+    let (header_title, raw_html, images, cover_recindex) = read_mobi_content(path)?;
     let title = if header_title.trim().is_empty() {
         path.file_stem()
             .and_then(|s| s.to_str())
@@ -33,7 +33,18 @@ pub fn open_mobi(path: &Path, settings: TextViewSettings) -> Result<Box<dyn Docu
     let body_html = normalize_void_tags(&body_html);
 
     let raw_chapters = split_on_pagebreaks(&body_html);
-    let mut chapters: Vec<(String, String)> = Vec::with_capacity(raw_chapters.len());
+    let mut chapters: Vec<(String, String)> = Vec::with_capacity(raw_chapters.len() + 1);
+    if let Some(c_idx) = cover_recindex {
+        if let Some((_, ext, _, _)) = images.iter().find(|(i, _, _, _)| *i == c_idx) {
+            let cover_xhtml = format!(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n\
+                 <html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>{}</title></head>\n\
+                 <body><p style=\"text-align:center;\"><img src=\"images/img_{c_idx}.{ext}\" alt=\"Cover\"/></p></body></html>",
+                xml_escape(&title)
+            );
+            chapters.push(("cover.xhtml".to_string(), cover_xhtml));
+        }
+    }
     for (i, ch_body) in raw_chapters.into_iter().enumerate() {
         let trimmed = ch_body.trim();
         if trimmed.is_empty() {
@@ -517,7 +528,40 @@ fn rewrite_mobi_attrs_and_images(html: &str, images: &[MobiImage]) -> String {
     out
 }
 
-fn read_mobi_content(path: &Path) -> Result<(String, String, Vec<MobiImage>), String> {
+fn parse_exth_cover_offset(rec0: &[u8]) -> Option<usize> {
+    if rec0.len() < 132 || &rec0[16..20] != b"MOBI" {
+        return None;
+    }
+    let hlen = u32::from_be_bytes([rec0[20], rec0[21], rec0[22], rec0[23]]) as usize;
+    let exth_flags = u32::from_be_bytes([rec0[128], rec0[129], rec0[130], rec0[131]]);
+    if exth_flags & 0x40 == 0 {
+        return None;
+    }
+    let p = 16usize.checked_add(hlen)?;
+    if rec0.get(p..p + 4)? != b"EXTH" || rec0.len() < p + 12 {
+        return None;
+    }
+    let count = u32::from_be_bytes([rec0[p + 8], rec0[p + 9], rec0[p + 10], rec0[p + 11]]) as usize;
+    let mut q = p + 12;
+    for _ in 0..count {
+        if q + 8 > rec0.len() {
+            break;
+        }
+        let rtype = u32::from_be_bytes([rec0[q], rec0[q + 1], rec0[q + 2], rec0[q + 3]]);
+        let rlen = u32::from_be_bytes([rec0[q + 4], rec0[q + 5], rec0[q + 6], rec0[q + 7]]) as usize;
+        if rlen < 8 || q + rlen > rec0.len() {
+            break;
+        }
+        if rtype == 201 && rlen >= 12 {
+            let off = u32::from_be_bytes([rec0[q + 8], rec0[q + 9], rec0[q + 10], rec0[q + 11]]) as usize;
+            return Some(off + 1);
+        }
+        q += rlen;
+    }
+    None
+}
+
+fn read_mobi_content(path: &Path) -> Result<(String, String, Vec<MobiImage>, Option<usize>), String> {
     let data = std::fs::read(path).map_err(|e| format!("Failed to read MOBI: {e}"))?;
     if data.len() < 78 {
         return Err("MOBI file too small.".to_string());
@@ -602,7 +646,9 @@ fn read_mobi_content(path: &Path) -> Result<(String, String, Vec<MobiImage>), St
         }
     }
 
-    Ok((header_title, String::from_utf8_lossy(&out).into_owned(), images))
+    let cover_recindex = parse_exth_cover_offset(rec0);
+
+    Ok((header_title, String::from_utf8_lossy(&out).into_owned(), images, cover_recindex))
 }
 
 fn mobi_trailing_bytes(rec: &[u8], flags: u16) -> usize {
