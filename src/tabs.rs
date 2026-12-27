@@ -187,6 +187,7 @@ impl TabList {
         self.unload_active();
         let id = self.next_id;
         self.next_id += 1;
+        let sidebar_open = has_outline || has_file_favourite || !bookmarks.is_empty();
         self.tabs.push(Tab {
             id,
             path: key,
@@ -211,7 +212,7 @@ impl TabList {
             supports_text,
             supports_annotations,
             text_settings,
-            sidebar_open: false,
+            sidebar_open,
             is_epub,
             restored_lastpos: false,
             last_flow_pos: None,
