@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://vishrut77.github.io/OharaPDF/sitemap.xml
