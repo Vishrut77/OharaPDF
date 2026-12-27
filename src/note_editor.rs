@@ -783,7 +783,7 @@ fn compute_layout(
         let cx = sx.clamp(min_x, max_x);
         let cy = sy.clamp(min_y, max_y);
         let r = RectPx { x: cx, y: cy, w: pw, h: ph };
-        if freeze_pos || !rects_overlap_with_gap(r, anchor, gap) {
+        if (freeze_pos && !rects_overlap_with_gap(r, anchor, 0)) || !rects_overlap_with_gap(r, anchor, gap) {
             (cx, cy)
         } else {
             place_panel_non_overlapping(anchor, pw, ph, top_off, win_w, win_h, gap)
@@ -917,8 +917,8 @@ mod tests {
 
         // While dragging slider (freeze_pos=true), panel position never jumps even if anchor grows.
         let huge_overlap = RectPx { x: 400, y: 200, w: 330, h: 330 };
-        let l_frozen = compute_layout(AnnotKind::Note, false, huge_overlap, 60, 1200, 800, 1.0, Some((l1.panel.x, l1.panel.y)), true);
-        assert_eq!((l_frozen.panel.x, l_frozen.panel.y), (l1.panel.x, l1.panel.y));
+        let l_pushed = compute_layout(AnnotKind::Note, false, huge_overlap, 60, 1200, 800, 1.0, Some((l1.panel.x, l1.panel.y)), true);
+        assert!(!rects_overlap_with_gap(l_pushed.panel, huge_overlap, 0));
 
         // Huge 330px icon at center-right cannot fit right, so places cleanly left/below/above with >= 24px gap.
         let huge = RectPx { x: 750, y: 200, w: 330, h: 330 };
