@@ -309,14 +309,14 @@ ISCC.exe installer\OharaPDF.iss</code></pre>
 
     function applyShotFilters() {
       const filters = [];
-      if (curPage === 'sepia') filters.push('sepia(0.38) brightness(0.96)');
-      if (curPage === 'dark') filters.push('invert(0.88) hue-rotate(180deg) contrast(0.95)');
       if (curUi === 'light') {
-        filters.push('brightness(1.06)');
+        filters.push('invert(0.92) hue-rotate(180deg) contrast(0.95)');
         shotFrame.style.borderColor = 'rgba(220, 230, 224, 0.55)';
       } else {
         shotFrame.style.borderColor = '';
       }
+      if (curPage === 'sepia') filters.push('sepia(0.45) brightness(0.95)');
+      if (curPage === 'dark') filters.push('invert(0.9) hue-rotate(180deg) contrast(0.95)');
       shotImg.style.filter = filters.join(' ');
     }
 
