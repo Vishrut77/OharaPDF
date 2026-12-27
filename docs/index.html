@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OharaPDF — Fast, Lightweight Rust Document Reader for Windows</title>
+  <meta name="description" content="OharaPDF is a fast, minimal, free and open-source document reader for Windows built in Rust. Starts at ~12 MB idle RAM with full PDF annotations, EPUB, MOBI, CBZ, XPS, JXL & HEIC." />
+  <link rel="icon" type="image/png" href="assets/oharapdf.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- Navbar -->
+  <header class="nav">
+    <div class="container nav-inner">
+      <a href="#" class="brand">
+        <img src="assets/oharapdf.png" alt="OharaPDF Logo" />
+        <span>OharaPDF</span>
+      </a>
+      <nav class="nav-links">
+        <a href="#formats">Formats</a>
+        <a href="#features">Features</a>
+        <a href="#performance">Performance</a>
+        <a href="#story">Story</a>
+        <a href="https://github.com/Vishrut77/OharaPDF" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+      <a href="https://github.com/Vishrut77/OharaPDF/releases/latest" class="btn btn-primary btn-sm">Download v0.1.1</a>
+    </div>
+  </header>
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="container">
+      <div class="hero-icon-wrap">
+        <img src="assets/oharapdf.png" alt="OharaPDF Icon" />
+      </div>
+      <div>
+        <span class="badge">Free &amp; Open Source · BSD 2-Clause · Written in Rust</span>
+      </div>
+      <h1>Read everything.<br /><span>Waste almost zero RAM.</span></h1>
+      <p class="hero-sub">
+        SumatraPDF proved a document reader doesn't need 300+ MB of RAM to be great.
+        <strong>OharaPDF</strong> pushes that idea further — keeping the ~12 MB idle footprint and instant speed,
+        while adding full PDF annotations, dark/light/sepia themes, e-books, comics, and next-gen images.
+      </p>
+      <div class="hero-actions">
+        <a href="https://github.com/Vishrut77/OharaPDF/releases/latest" class="btn btn-primary btn-lg">
+          Download for Windows
+        </a>
+        <a href="https://github.com/Vishrut77/OharaPDF" target="_blank" rel="noopener" class="btn btn-ghost btn-lg">
+          View Source on GitHub
+        </a>
+      </div>
+      <div class="stat-row">
+        <div class="stat-pill"><strong>~12 MB</strong> idle RAM</div>
+        <div class="stat-pill"><strong>0%</strong> idle CPU</div>
+        <div class="stat-pill"><strong>~13 MB</strong> release binary</div>
+        <div class="stat-pill"><strong>Windows 10 / 11</strong> (64-bit)</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Interactive Preview -->
+  <section class="preview-section">
+    <div class="container">
+      <div class="preview-controls">
+        <span>Try themes:</span>
+        <button class="chip active" data-ui="dark" onclick="setUi('dark', this)">UI: Dark</button>
+        <button class="chip" data-ui="light" onclick="setUi('light', this)">UI: Light</button>
+        <span style="margin-left:10px;">Page:</span>
+        <button class="chip active" data-page="normal" onclick="setPage('normal', this)">Normal</button>
+        <button class="chip" data-page="dark" onclick="setPage('dark', this)">Dark</button>
+        <button class="chip" data-page="sepia" onclick="setPage('sepia', this)">Sepia</button>
+      </div>
+      <div class="viewer-frame" id="viewer">
+        <div class="v-topbar">
+          <img src="assets/oharapdf.png" alt="" />
+          <span>≡</span>
+          <span class="v-tab active">CrimePunishment-MOBI.mobi</span>
+          <span class="v-tab">Report.pdf</span>
+          <span class="v-tab">Sample.heic</span>
+          <div class="v-win-btns"><span>─</span><span>□</span><span>×</span></div>
+        </div>
+        <div class="v-toolbar">
+          <span>Page <strong>1</strong> / 356</span>
+          <span>100% ▾</span>
+          <span>Marker ▾</span>
+          <span>Pen ▾</span>
+          <span>Find</span>
+          <span>Split View</span>
+        </div>
+        <div class="v-body">
+          <aside class="v-sidebar">
+            <div class="v-side-hdr"><span>Bookmarks</span><span>×</span></div>
+            <div class="v-bm active">Part I</div>
+            <div class="v-bm">Chapter One</div>
+            <div class="v-bm">Chapter Two</div>
+            <div class="v-bm">Chapter Three</div>
+            <div class="v-bm">Part II</div>
+          </aside>
+          <div class="v-canvas">
+            <div class="v-page">
+              <h4>Chapter One</h4>
+              <p>On an exceptionally hot evening early in July a young man came out of the garret in which he lodged in S. Place and walked slowly, as though in hesitation, towards K. bridge.</p>
+              <p><span class="hl">Highlight, underline, draw freehand, and drop sticky notes</span> — all saved cleanly right inside your PDF with zero duplicate stacking.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Formats -->
+  <section class="section" id="formats">
+    <div class="container">
+      <div class="section-head">
+        <h2>One tiny reader. Every format.</h2>
+        <p>Custom per-extension icons inspired by the Tree of Knowledge — so your library looks clean right in Windows Explorer.</p>
+      </div>
+      <div class="format-icons">
+        <div class="icon-card"><img src="assets/oharapdf.png" alt="PDF" /><code>.pdf</code></div>
+        <div class="icon-card"><img src="assets/epub.png" alt="EPUB" /><code>.epub</code></div>
+        <div class="icon-card"><img src="assets/mobi.png" alt="MOBI" /><code>.mobi</code></div>
+        <div class="icon-card"><img src="assets/cbz.png" alt="CBZ" /><code>.cbz</code></div>
+        <div class="icon-card"><img src="assets/xps.png" alt="XPS" /><code>.xps</code></div>
+        <div class="icon-card"><img src="assets/jxl.png" alt="JXL" /><code>.jxl</code></div>
+        <div class="icon-card"><img src="assets/heic.png" alt="HEIC" /><code>.heic</code></div>
+      </div>
+      <p class="format-extra">
+        Also supports <code>.oxps</code>, <code>.prc</code>, <code>.azw</code>, <code>.heif</code>, standard images (<code>.png</code>, <code>.jpg</code>, <code>.webp</code>, <code>.gif</code>, <code>.tiff</code>, <code>.bmp</code>), Markdown (<code>.md</code>), and plain text (<code>.txt</code>).
+      </p>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section class="section" id="features">
+    <div class="container">
+      <div class="section-head">
+        <h2>Built for speed. Packed with essentials.</h2>
+        <p>Everything you actually use every day — zero bloat, zero cloud lock-in, zero telemetry.</p>
+      </div>
+      <div class="grid-3">
+        <div class="card">
+          <h3>Full PDF Annotations</h3>
+          <p>Highlight, underline, squiggly, strikeout, freehand pen, and sticky notes. Recolor marks cleanly without stacking duplicates, with Undo/Redo and in-place PDF saving.</p>
+        </div>
+        <div class="card">
+          <h3>UI &amp; Reading Themes</h3>
+          <p>Switch between Dark (default) and Light UI chrome, and read comfortably with Normal, Dark, or Sepia page themes.</p>
+        </div>
+        <div class="card">
+          <h3>Instant Progressive Books</h3>
+          <p>EPUB &amp; MOBI files show Cover + Chapter 1 right away while laying out remaining chapters in parallel across multiple CPU cores.</p>
+        </div>
+        <div class="card">
+          <h3>Clean Borderless Window</h3>
+          <p>Merged top bar combining logo, hamburger menu, tabs, and window controls — fully resizable from every edge and corner.</p>
+        </div>
+        <div class="card">
+          <h3>Auto-Opening Sidebar</h3>
+          <p>Documents with bookmarks, favourites, or chapter outlines open the sidebar automatically — close it anytime with the corner <code>×</code> button.</p>
+        </div>
+        <div class="card">
+          <h3>Split View, Grid &amp; Shortcuts</h3>
+          <p>Compare documents side by side, browse pages with the thumbnail grid, extract PDF page ranges (<code>Ctrl+Shift+E</code>), and rebind any shortcut.</p>
+        </div>
+        <div class="card">
+          <h3>USB-Safe Memory Mapping</h3>
+          <p>Local SSD/HDD PDFs are memory-mapped for zero-copy efficiency, while USB &amp; network files are buffered safely in RAM so unplugging won't crash.</p>
+        </div>
+        <div class="card">
+          <h3>Self-Drawn Dark Modals</h3>
+          <p>Instant, non-blocking in-app dialogs for first-run default reader setup and error messages — zero Win32 <code>MessageBox</code> startup lag.</p>
+        </div>
+        <div class="card">
+          <h3>Built-in User Guide</h3>
+          <p>Open <code>OharaPDF-User-Guide.pdf</code> right inside OharaPDF anytime from <code>≡ Menu → Manual</code>, and check for updates directly from Settings.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Performance -->
+  <section class="section" id="performance">
+    <div class="container">
+      <div class="section-head">
+        <h2>Lightweight by design</h2>
+        <p>Measured at idle on the same PDF (100% zoom, 1920×1009). Memory naturally grows with larger books, high zoom, or multiple open tabs.</p>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th class="highlight-col">OharaPDF</th>
+              <th>SumatraPDF</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Idle RAM (top of PDF, 100% zoom)</td>
+              <td class="highlight-col">~12 MB</td>
+              <td>~13–15 MB</td>
+            </tr>
+            <tr>
+              <td>Idle CPU usage</td>
+              <td class="highlight-col">0% (<code>ControlFlow::Wait</code>)</td>
+              <td>0%</td>
+            </tr>
+            <tr>
+              <td>Memory-mapped local PDFs</td>
+              <td class="highlight-col">Yes</td>
+              <td>Yes</td>
+            </tr>
+            <tr>
+              <td>Safe buffering for USB / network drives</td>
+              <td class="highlight-col">Yes</td>
+              <td>Memory-mapped</td>
+            </tr>
+            <tr>
+              <td>Built-in PDF annotations &amp; saving</td>
+              <td class="highlight-col">Yes</td>
+              <td>Limited</td>
+            </tr>
+            <tr>
+              <td>Release binary size</td>
+              <td class="highlight-col">~13 MB</td>
+              <td>~14 MB</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Story -->
+  <section class="section" id="story">
+    <div class="container">
+      <div class="story-grid">
+        <div class="card">
+          <h3>Why OharaPDF?</h3>
+          <p>Modern PDF readers eat hundreds of megabytes of RAM just to display a single page. Lightweight readers are fast, but lack built-in annotation tools and modern UI polish. OharaPDF was built to combine both — instant Rust speed with the tools you expect every day.</p>
+        </div>
+        <div class="card">
+          <h3>Why the name <em>Ohara</em>?</h3>
+          <p>It's a tribute to the legendary <strong>Library of Ohara</strong> and its <strong>Tree of Knowledge</strong> from <em>One Piece</em> — a symbol of preserving every book and keeping knowledge open to everyone. That same silhouette appears on every OharaPDF file icon.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Build from Source -->
+  <section class="section" id="build">
+    <div class="container">
+      <div class="section-head">
+        <h2>Build from Source</h2>
+        <p>Requires Windows 10/11 with Rust (MSVC) and <code>vcpkg</code> (<code>libheif:x64-windows</code> at <code>D:\vcpkg</code>).</p>
+      </div>
+      <pre class="code-box"><code># Clone &amp; build release binary (target\release\OharaPDF.exe)
+git clone https://github.com/Vishrut77/OharaPDF.git
+cd OharaPDF
+cargo build --release
+
+# Optional: compile Windows installer (dist\OharaPDF-Setup.exe)
+ISCC.exe installer\OharaPDF.iss</code></pre>
+    </div>
+  </section>
+
+  <!-- CTA -->
+  <section class="section">
+    <div class="container">
+      <div class="cta">
+        <h2>Ready to ditch bloated PDF readers?</h2>
+        <p>Download <strong>OharaPDF v0.1.1</strong> for Windows — free, open-source, and under 10 MB to install.</p>
+        <div class="hero-actions" style="margin-bottom:0;">
+          <a href="https://github.com/Vishrut77/OharaPDF/releases/latest" class="btn btn-primary btn-lg">Download OharaPDF-Setup.exe</a>
+          <a href="https://github.com/Vishrut77/OharaPDF/issues" target="_blank" rel="noopener" class="btn btn-ghost btn-lg">Report a Bug</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Footer -->
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>© 2026 Vishrut77 &amp; OharaPDF contributors · BSD 2-Clause License</span>
+      <div class="footer-links">
+        <a href="https://github.com/Vishrut77/OharaPDF" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/Vishrut77/OharaPDF/releases/latest" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/Vishrut77/OharaPDF/issues" target="_blank" rel="noopener">Issues</a>
+        <a href="https://github.com/Vishrut77/OharaPDF/blob/main/LICENSE" target="_blank" rel="noopener">License</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    const viewer = document.getElementById('viewer');
+    function setUi(mode, btn) {
+      viewer.classList.toggle('ui-light', mode === 'light');
+      btn.parentElement.querySelectorAll('[data-ui]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+    function setPage(mode, btn) {
+      viewer.classList.remove('page-dark', 'page-sepia');
+      if (mode !== 'normal') viewer.classList.add('page-' + mode);
+      btn.parentElement.querySelectorAll('[data-page]').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+    }
+  </script>
+</body>
+</html>
