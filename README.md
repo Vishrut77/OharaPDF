@@ -108,7 +108,7 @@ Ohara stood for a simple idea: every book, paper, and story deserves to be prese
 
 ### Requirements
 - Windows 10 / 11 with Rust (MSVC toolchain)
-- [`vcpkg`](https://github.com/microsoft/vcpkg) with `libheif:x64-windows` installed at `D:\vcpkg` (for `.heic` / `.heif` decoding)
+- [`vcpkg`](https://github.com/microsoft/vcpkg) with `libheif:x64-windows` installed (detected via `VCPKG_ROOT`, sibling `..\vcpkg`, or `D:\Experiments\vcpkg`) for `.heic` / `.heif` decoding
 - [Inno Setup 6](https://jrsoftware.org/isinfo.php) *(optional, for compiling `OharaPDF-Setup.exe`)*
 
 ### Commands

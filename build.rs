@@ -41,9 +41,22 @@ fn main() {
     assert!(status.success(), "rc.exe failed to compile oharapdf.rc");
     println!("cargo:rustc-link-arg-bins={}", res_path.display());
 
-    // Link libheif from vcpkg if installed.
-    let vcpkg_lib = Path::new(r"D:\vcpkg\installed\x64-windows\lib");
-    let vcpkg_bin = Path::new(r"D:\vcpkg\installed\x64-windows\bin");
+    // Link libheif from vcpkg if installed (VCPKG_ROOT, sibling ..\vcpkg, or D:\Experiments\vcpkg).
+    let vcpkg_root = env::var_os("VCPKG_ROOT")
+        .map(PathBuf::from)
+        .filter(|p| p.join(r"installed\x64-windows\lib\heif.lib").is_file())
+        .or_else(|| {
+            let sibling = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR")?)
+                .join("..")
+                .join("vcpkg");
+            sibling
+                .join(r"installed\x64-windows\lib\heif.lib")
+                .is_file()
+                .then_some(sibling)
+        })
+        .unwrap_or_else(|| PathBuf::from(r"D:\Experiments\vcpkg"));
+    let vcpkg_lib = vcpkg_root.join(r"installed\x64-windows\lib");
+    let vcpkg_bin = vcpkg_root.join(r"installed\x64-windows\bin");
     if vcpkg_lib.join("heif.lib").is_file() {
         println!("cargo:rustc-link-search=native={}", vcpkg_lib.display());
         println!("cargo:rustc-link-lib=heif");
