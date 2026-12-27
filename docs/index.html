@@ -104,13 +104,10 @@
   <section class="preview-section">
     <div class="container">
       <div class="preview-controls">
-        <span>Page theme preview:</span>
+        <span>Preview filter:</span>
         <button class="chip active" data-page="normal" onclick="setShotTheme('normal', this)">Normal</button>
         <button class="chip" data-page="dark" onclick="setShotTheme('dark', this)">Dark</button>
         <button class="chip" data-page="sepia" onclick="setShotTheme('sepia', this)">Sepia</button>
-        <span style="margin-left:10px;">UI brightness:</span>
-        <button class="chip active" data-ui="dark" onclick="setUiTone('dark', this)">Dark</button>
-        <button class="chip" data-ui="light" onclick="setUiTone('light', this)">Light</button>
       </div>
       <div class="viewer-frame" id="shot-frame" style="background:#1e1e1e;transition:background 0.2s ease, border-color 0.2s ease;">
         <img id="shot-img" src="assets/screenshot.png?v=2" alt="OharaPDF running on Windows with Bookmarks sidebar, highlights, underline, squiggly, strikeout, and sticky note" style="display:block;width:100%;height:auto;transition:filter 0.25s ease;" />
@@ -303,35 +300,16 @@ ISCC.exe installer\OharaPDF.iss</code></pre>
 
   <script>
     const shotImg = document.getElementById('shot-img');
-    const shotFrame = document.getElementById('shot-frame');
-    let curPage = 'normal';
-    let curUi = 'dark';
-
-    function applyShotFilters() {
-      const filters = [];
-      if (curUi === 'light') {
-        filters.push('invert(0.92) hue-rotate(180deg) contrast(0.95)');
-        shotFrame.style.borderColor = 'rgba(220, 230, 224, 0.55)';
-      } else {
-        shotFrame.style.borderColor = '';
-      }
-      if (curPage === 'sepia') filters.push('sepia(0.45) brightness(0.95)');
-      if (curPage === 'dark') filters.push('invert(0.9) hue-rotate(180deg) contrast(0.95)');
-      shotImg.style.filter = filters.join(' ');
-    }
-
     function setShotTheme(mode, btn) {
-      curPage = mode;
       btn.parentElement.querySelectorAll('[data-page]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      applyShotFilters();
-    }
-
-    function setUiTone(mode, btn) {
-      curUi = mode;
-      btn.parentElement.querySelectorAll('[data-ui]').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      applyShotFilters();
+      if (mode === 'sepia') {
+        shotImg.style.filter = 'sepia(0.45) brightness(0.95)';
+      } else if (mode === 'dark') {
+        shotImg.style.filter = 'invert(0.9) hue-rotate(180deg) contrast(0.95)';
+      } else {
+        shotImg.style.filter = '';
+      }
     }
   </script>
 </body>
