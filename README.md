@@ -16,7 +16,7 @@
 
 ---
 
-OharaPDF is inspired by SumatraPDF's speed and tiny memory footprint, while adding modern PDF annotations, tabs, e-books, comics, next-gen image formats, and dark/light themes.
+SumatraPDF proved a document reader doesn't need 300+ MB of RAM to be great. **OharaPDF** was built to push that idea further — keeping the ~12 MB footprint and instant speed, while adding full PDF annotations, dark/light/sepia themes, modern UI, e-books, comics, and next-gen image formats (`JXL`, `HEIC`).
 
 ## Why OharaPDF?
 
