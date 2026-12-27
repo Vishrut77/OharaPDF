@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://vishrut77.github.io/OharaPDF/"><strong>Website</strong></a> ·
   <a href="https://github.com/Vishrut77/OharaPDF/releases/latest"><strong>Download Latest Release</strong></a> ·
   <a href="LICENSE"><strong>BSD 2-Clause License</strong></a> ·
   <a href="https://github.com/Vishrut77/OharaPDF/issues"><strong>Report a Bug</strong></a>
