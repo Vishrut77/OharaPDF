@@ -104,13 +104,13 @@
   <section class="preview-section">
     <div class="container">
       <div class="preview-controls">
-        <span>Preview filter:</span>
+        <span>Page theme:</span>
         <button class="chip active" data-page="normal" onclick="setShotTheme('normal', this)">Normal</button>
         <button class="chip" data-page="dark" onclick="setShotTheme('dark', this)">Dark</button>
         <button class="chip" data-page="sepia" onclick="setShotTheme('sepia', this)">Sepia</button>
       </div>
-      <div class="viewer-frame" id="shot-frame" style="background:#1e1e1e;transition:background 0.2s ease, border-color 0.2s ease;">
-        <img id="shot-img" src="assets/screenshot.png?v=2" alt="OharaPDF running on Windows with Bookmarks sidebar, highlights, underline, squiggly, strikeout, and sticky note" style="display:block;width:100%;height:auto;transition:filter 0.25s ease;" />
+      <div class="viewer-frame" id="shot-frame" style="background:#1e1e1e;">
+        <img id="shot-img" src="assets/page-normal.jpg" alt="OharaPDF running on Windows with Bookmarks sidebar, highlights, underline, squiggly, strikeout, and sticky note" style="display:block;width:100%;height:auto;" />
       </div>
     </div>
   </section>
@@ -300,15 +300,17 @@ ISCC.exe installer\OharaPDF.iss</code></pre>
 
   <script>
     const shotImg = document.getElementById('shot-img');
+    const pageShots = {
+      normal: 'assets/page-normal.jpg',
+      dark: 'assets/page-dark.jpg',
+      sepia: 'assets/page-sepia.jpg'
+    };
+    Object.values(pageShots).forEach(src => { const img = new Image(); img.src = src; });
     function setShotTheme(mode, btn) {
       btn.parentElement.querySelectorAll('[data-page]').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      if (mode === 'sepia') {
-        shotImg.style.filter = 'sepia(0.45) brightness(0.95)';
-      } else if (mode === 'dark') {
-        shotImg.style.filter = 'invert(0.9) hue-rotate(180deg) contrast(0.95)';
-      } else {
-        shotImg.style.filter = '';
+      if (pageShots[mode]) {
+        shotImg.src = pageShots[mode];
       }
     }
   </script>
